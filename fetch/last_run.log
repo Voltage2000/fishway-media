@@ -1,3 +1,9 @@
-FAILED library/_inbox/higgsfield-75dcada0.jpg HTTP Error 403: Forbidden
-FAILED library/_inbox/higgsfield-0369594e.jpg HTTP Error 403: Forbidden
+/home/runner/work/fishway-media/fishway-media/tools/fetch_assets.py:73: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  item.get("creator", ""), datetime.datetime.utcnow().isoformat(timespec="seconds"),
+OK library/voices/cal_there_rising_nobody_move.mp3 92401 bytes
+OK library/voices/brody_good_morning_shout.mp3 53949 bytes
+OK library/voices/brody_too_loud_whisper.mp3 66906 bytes
+OK library/voices/brody_nine_ninety_nine.mp3 61890 bytes
+OK library/voices/brody_one_thousand.mp3 47680 bytes
+OK library/voices/cal_fish_of_a_thousand_casts.mp3 68160 bytes
 PEXELS_API_KEY secret is not set - skipping Pexels search
