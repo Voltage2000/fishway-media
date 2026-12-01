@@ -31,7 +31,7 @@ from actlib import pose, hand, cast, flight_pos, plop, whoosh
 
 PREVIEW = "--preview" in sys.argv
 LIB = os.path.join(HERE, "..", "library")
-NARR = load_voice(os.path.join(LIB, "voices", "narrator_first_crew.mp3"))
+NARR = load_voice(os.path.join(LIB, "voices", "narrator_first_crew_v2.mp3"))
 
 
 # ------------------------------------------------------------------ grading + type
@@ -209,93 +209,115 @@ BLUE = RiverWorld(300, "night", seed=7, horizon=318, bank_y=472, water="glassy",
 
 
 # ------------------------------------------------------------------ shots
-C1 = Cam(170, 240, 330, 240)
+C1 = Cam(190, 240, 330, 240)
 
 
-def s1(t, p):
+def caption(img, lines, y, k):
+    for i, ln in enumerate(lines):
+        text(img, ln, y + i * 19, 15, CREAM, k)
+
+
+def s1(t, p):                                                    # the river at first light
     w = DAWN.render(t)
-    casting_angler(w, "cal", 318, 312, 304, t - 0.7, (380, 300), dur=1.5, power=0.9, t=t, rod_len=52)
-    birds(w, t * 0.6, 460, 186, n=6, dark=(30, 26, 40))
+    birds(w, t * 0.5, 470, 186, n=6, dark=(30, 26, 40))
     img = grade(frame_from_world(w, C1, p), sat=0.5, shadow=(12, 16, 34), light=(255, 206, 160))
     reeds(img, t)
     branch(img, t)
-    text(img, "ONTARIO ANGLERS.", 104, 24, CREAM, ease((t - 0.25) / 0.5))
-    text(img, "WE'RE LOOKING FOR YOU.", 136, 16, GOLD, ease((t - 1.0) / 0.5))
+    caption(img, ["Every fishing brand", "starts somewhere."], 112, ease((t - 0.5) / 0.6))
     return img
 
 
-def s2(t, p):                                                    # insert: the float in the current
+C2 = Cam(150, 240, 166, 240)
+
+
+def s2(t, p):                                                    # an angler standing quietly on the bank
     T = 3 + t
+    w = DAWN.render(T)
+    d = ImageDraw.Draw(w, "RGBA")
+    pt = tuple(int(v * 0.55) for v in DAWN.p["bank"])
+    d.polygon([(40, 338), (110, 326), (200, 328), (250, 340), (60, 344)], fill=pt + (255,))   # gravel point
+    d.line([(112, 327), (198, 329)], fill=(255, 200, 150, 150))
+    hxy = angler(w, "cal_idle", 150, 330, None, t=T, sun_left=False, rim=(255, 196, 140))
+    rod(w, hxy, 72 + np.sin(T * 0.9) * 1.5, 50, 1, rim=(255, 200, 150))
+    a_ = np.array(silhouette("cal_idle", True, (12, 14, 24), (255, 196, 140), False, False))   # his reflection
+    r = a_[::-1].copy()
+    r[..., 3] = (r[..., 3] * np.linspace(0.35, 0, r.shape[0])[:, None]).astype(np.uint8)
+    for row in range(r.shape[0]):
+        r[row] = np.roll(r[row], int(np.sin(T * 4 + row * 0.6) * 1.5), axis=0)
+    w.alpha_composite(Image.fromarray(r), (int(150 - a_.shape[1] / 2), 346))
+    img = grade(frame_from_world(w, C2, p), sat=0.5, shadow=(12, 16, 34), light=(255, 206, 160))
+    reeds(img, T, "right")
+    caption(img, ["We're starting", "right here in Ontario."], 112, ease((t - 0.3) / 0.5))
+    return img
+
+
+def s3(t, p):                                                    # insert: the float in the current
+    T = 6 + t
     w = FLOAT_W.render(T)
     d = ImageDraw.Draw(w, "RGBA")
     fx, fy = 150 - t * 10, 300 + np.sin(T * 2.4) * 1.2
-    for k in range(3):                                           # rings riding downstream with it
+    for k in range(3):
         age = (t * 0.8 + k / 3) % 1
         r = 8 + age * 30
         d.ellipse([fx - r + age * 8, fy - r / 3.5, fx + r + age * 8, fy + r / 3.5],
                   outline=(240, 226, 204, int(120 * (1 - age))))
-    sub = Image.new("RGBA", (12, 30))                            # submerged body, refracted
+    sub = Image.new("RGBA", (12, 30))
     ImageDraw.Draw(sub).rectangle([3, 0, 8, 26], fill=(243, 233, 210, 80))
     w.alpha_composite(sub, (int(fx - 6 + np.sin(T * 6)), int(fy + 2)))
-    d.rectangle([fx - 3, fy - 30, fx + 2, fy - 24], fill=(236, 86, 58))      # red sight tip
-    d.rectangle([fx - 3, fy - 23, fx + 2, fy - 22], fill=(18, 16, 18))       # black band
-    d.rectangle([fx - 3, fy - 21, fx + 2, fy], fill=(243, 233, 210))         # balsa body
-    d.line([fx + 2, fy - 30, fx + 2, fy], fill=(255, 246, 228))              # sun-side edge
+    d.rectangle([fx - 3, fy - 30, fx + 2, fy - 24], fill=(236, 86, 58))
+    d.rectangle([fx - 3, fy - 23, fx + 2, fy - 22], fill=(18, 16, 18))
+    d.rectangle([fx - 3, fy - 21, fx + 2, fy], fill=(243, 233, 210))
+    d.line([fx + 2, fy - 30, fx + 2, fy], fill=(255, 246, 228))
     d.line([fx - 3, fy - 21, fx - 3, fy], fill=(196, 182, 160))
-    d.line([(fx, fy - 30), (fx - 40, 150), (fx - 120, -10)], fill=(255, 232, 200, 150))   # line up to the rod
+    d.line([(fx, fy - 30), (fx - 40, 150), (fx - 120, -10)], fill=(255, 232, 200, 150))
     d.ellipse([fx - 7, fy - 1, fx + 6, fy + 2], fill=(250, 240, 220, 90))
-    r_ = Image.new("RGBA", (6, 22))                              # float reflection
+    r_ = Image.new("RGBA", (6, 22))
     ImageDraw.Draw(r_).rectangle([0, 0, 5, 18], fill=(243, 233, 210, 60))
     w.alpha_composite(r_, (int(fx - 3 + np.sin(T * 4) * 2), int(fy + 3)))
     img = grade(frame_from_world(w, Cam(150 - t * 6, 240), 0), sat=0.55, shadow=(10, 16, 30), light=(255, 214, 170))
     reeds(img, T, "right")
-    text(img, "We're building fishing gear,", 112, 14, CREAM, ease((t - 0.2) / 0.3))
+    caption(img, ["We're building FISHWAY", "from the ground up,"], 112, ease((t - 0.2) / 0.4))
     return img
 
 
-C3 = Cam(230, 240, 200, 240)
+C4 = Cam(230, 240, 196, 240)
 
 
-def s3(t, p):                                                    # golden morning: two anglers on a gravel bar
+def s4(t, p):                                                    # golden morning: two anglers on a gravel bar
     T = 9 + t
     w = BAR.render(T)
     d = ImageDraw.Draw(w, "RGBA")
     bar = tuple(int(v * 0.8) for v in BAR.p["bank"])
     d.polygon([(40, 304), (120, 296), (300, 298), (380, 306), (300, 312), (100, 312)], fill=bar + (255,))
-    d.line([(110, 297), (300, 299)], fill=(255, 200, 140, 160))  # wet edge catching the light
-    angler(w, "brody_think", 150, 304, None, t=T, sun_left=True)          # rigging up
-    casting_angler(w, "cal", 250, 304, None, t - 0.3, (330, 290), dur=1.4, power=1.0, t=T, sun_left=True,
+    d.line([(110, 297), (300, 299)], fill=(255, 200, 140, 160))
+    angler(w, "brody_think", 150, 304, None, t=T, sun_left=True)
+    casting_angler(w, "cal", 250, 304, None, t - 0.4, (330, 290), dur=1.5, power=1.0, t=T, sun_left=True,
                    rod_len=54, drift=-8)
     birds(w, 0.8 + t * 0.4, 120, 200, n=5, dark=(40, 26, 36))
-    img = grade(frame_from_world(w, C3, p), sat=0.6, shadow=(18, 14, 30), light=(255, 196, 140))
+    img = grade(frame_from_world(w, C4, p), sat=0.6, shadow=(18, 14, 30), light=(255, 196, 140))
     reeds(img, T, "left")
-    text(img, "and we want real anglers", 112, 14, CREAM)
-    text(img, "to help shape it.", 130, 14, CREAM)
+    caption(img, ["and we want real anglers", "to help shape", "what comes next."], 104, ease((t - 0.2) / 0.4))
     return img
 
 
-C4 = Cam(200, 240, 238, 240)
+C5 = Cam(170, 240, 260, 240)
 
 
-def s4(t, p):                                                    # the angler in the river
+def s5(t, p):                                                    # wide river at dusk - let it breathe
     T = 14 + t
     w = DUSK.render(T)
-    birds(w, 1.0 + t * 0.45, 140, 196, n=9, dark=(40, 24, 36))
-    hxy = angler(w, "cal_point", 214, 352, 340, t=T, sun_left=True, rim=(255, 170, 110))
+    birds(w, 1.0 + t * 0.4, 160, 196, n=9, dark=(40, 24, 36))
+    hxy = angler(w, "cal_point", 300, 352, 340, t=T, sun_left=True, rim=(255, 170, 110))
     tip = rod(w, hxy, 30 + np.sin(T * 1.2), 54, 1, rim=(255, 180, 120))
-    flt = (300 - 24 * t / 4, 330)
+    flt = (390 - 20 * t / 4, 330)
     fly_line(w, tip, flt, 14, alpha=170)
     ImageDraw.Draw(w).point(flt, fill=(240, 96, 70))
-    ring(w, flt[0], flt[1] + 1, (T * 0.7) % 1.4, 9, 1.4, (255, 190, 130))
-    img = grade(frame_from_world(w, C4, p), sat=0.6, shadow=(20, 12, 30), light=(255, 186, 120))
+    img = grade(frame_from_world(w, C5, p), sat=0.6, shadow=(20, 12, 30), light=(255, 186, 120))
     reeds(img, T)
-    text(img, "REAL ANGLERS.", 70, 24, CREAM, ease((t - 0.5) / 0.5))
-    text(img, "REAL FEEDBACK.", 100, 24, GOLD, ease((t - 0.9) / 0.5))
-    text(img, "You don't need", 140, 14, CREAM, ease(t / 0.3))
-    text(img, "thousands of followers.", 157, 14, CREAM, ease(t / 0.3))
-    text(img, "Just a passion for fishing.", 180, 14, CREAM, ease((t - 1.6) / 0.3))
-    if t > 3.5:                                                  # fade toward blue hour
-        img = Image.blend(img, Image.new("RGBA", img.size, (6, 10, 18, 255)), ease((t - 3.5) / 0.5))
+    text(img, "Follow our journey.", 112, 16, CREAM, ease((t - 0.5) / 0.5))
+    text(img, "Be part of the beginning.", 134, 16, GOLD, ease((t - 1.9) / 0.5))
+    if t > 3.4:
+        img = Image.blend(img, Image.new("RGBA", img.size, (6, 10, 18, 255)), ease((t - 3.4) / 0.6))
     return img
 
 
@@ -310,7 +332,7 @@ LW = 560
 LOGO_S = LOGO_RGBA.resize((LW, int(LOGO_RGBA.height * LW / LOGO_RGBA.width)), Image.LANCZOS)
 
 
-def s5(t, p):
+def s6(t, p):
     T = 20 + t
     w = BLUE.render(T)
     img = grade(frame_from_world(w, Cam(150, 240), 0), sat=0.45, shadow=(6, 10, 22), light=(170, 196, 226), amt=0.45)
@@ -318,14 +340,14 @@ def s5(t, p):
     for y in range(0, 300):                                      # deepen the sky so the logo sits in it
         d.line([0, y, CW, y], fill=(5, 9, 18, int(150 * (1 - y / 300))))
     reeds(img, T)
-    k1, k2, k3 = ease((t - 0.5) / 0.4), ease((t - 0.8) / 0.4), ease((t - 1.1) / 0.4)
-    text(img, "JOIN THE FIRST CREW.", 194, 22, GOLD, k1)
-    rule(img, 226, 120, GOLD, k1)
-    text(img, "FOLLOW @FISHWAYGEAR", 238, 18, CREAM, k2)
-    text(img, 'COMMENT "CREW"', 264, 18, CREAM, k2)
-    text(img, "WE'LL BE IN TOUCH.", 296, 12, (186, 196, 206), k3)
+    k1, k2, k3, k4 = (ease((t - a_) / 0.5) for a_ in (0.6, 0.9, 1.2, 1.6))
+    text(img, "BE PART OF THE BEGINNING.", 192, 15, CREAM, k1)
+    text(img, "FOLLOW @FISHWAYGEAR", 220, 22, GOLD, k2)          # primary action: biggest, gold
+    rule(img, 250, 150, GOLD, k2)
+    text(img, "DM US THIS REEL", 262, 15, CREAM, k3)             # secondary action
+    text(img, "BUILT WITH ANGLERS. FOR ANGLERS.", 298, 11, (176, 188, 200), k4)
     full = finish(img)
-    lk = ease(t / 0.6)
+    lk = ease(t / 0.8)
     la = np.array(LOGO_S)
     la[..., 3] = (la[..., 3] * lk).astype(np.uint8)
     logo = Image.fromarray(la)
@@ -340,46 +362,87 @@ def s5(t, p):
     return full
 
 
-SHOTS = [Shot(3.0, s1), Shot(2.4, s2), Shot(2.6, s3), Shot(4.0, s4), Shot(6.0, s5)]
-st = np.cumsum([0] + [s.seconds for s in SHOTS])
+SHOTS = [Shot(3.0, s1), Shot(3.0, s2), Shot(2.4, s3), Shot(3.6, s4), Shot(4.0, s5), Shot(6.0, s6)]
+st = np.cumsum([0] + [s_.seconds for s_ in SHOTS])
 
-# ------------------------------------------------------------------ audio
+# ------------------------------------------------------------------ audio: original ambient score
+# Warm, nostalgic, minimal: soft felt-piano notes and low pads in a long reverb, river under it,
+# gently building to the logo reveal. Composed here (no third-party track).
 dur = st[-1]
-track = river_bed(dur, 0.10)
-amb = np.ones(len(track), np.float32)
-amb[int(st[4] * SR):] = np.linspace(1, 0.4, len(track) - int(st[4] * SR))
-track *= amb
+N = int(SR * (dur + 3))
+music = np.zeros(N, np.float32)
 
 
-def pad(chord, at, length, vol=0.035):
+def put(buf, clip, at):
+    i = int(at * SR)
+    j = min(len(buf), i + len(clip))
+    if 0 <= i < len(buf):
+        buf[i:j] += clip[: j - i]
+
+
+def piano(m, vol, length=3.0):
     tt = np.arange(int(SR * length)) / SR
-    env = np.minimum(1, tt / 0.8) * np.minimum(1, (length - tt) / 1.0)
-    x = sum(np.sin(2 * np.pi * note(m) * tt) + 0.3 * np.sin(2 * np.pi * note(m) * 2.003 * tt) for m in chord)
-    place(track, (x * env * vol).astype(np.float32), at)
+    f = note(m)
+    x = (np.sin(2 * np.pi * f * tt) + 0.35 * np.sin(4 * np.pi * f * tt) * np.exp(-tt * 3)
+         + 0.12 * np.sin(6 * np.pi * f * tt) * np.exp(-tt * 5))
+    env = np.minimum(1, tt / 0.012) * np.exp(-tt * 1.6)
+    return (x * env * vol).astype(np.float32)
 
 
-for i, ch in enumerate([[50, 57, 62, 66], [47, 54, 59, 62], [43, 50, 55, 59], [45, 52, 57, 61],
-                        [50, 57, 62, 66], [43, 50, 55, 62]]):
-    pad(ch, i * 3.0, 3.6)
-for i, m in enumerate([74, 78, 81, 78, 76, 74, 73, 74]):
-    place(track, pluck(note(m), 1.2, 0.03), 0.6 + i * 1.5)
-for b in [0.9, 1.8, 9.8, 10.6]:
-    place(track, bird(3200 + 250 * (b % 1), vol=0.035), b)
-place(track, whoosh(0.3, 0.06), 0.7 + 1.5 * 0.36)
-place(track, plop(0.10), 0.7 + 1.5 * 0.84)
-place(track, whoosh(0.3, 0.07, 3), st[2] + 0.3 + 1.4 * 0.36)
-place(track, plop(0.10), st[2] + 0.3 + 1.4 * 0.84)
-for i, m in enumerate([62, 66, 69, 74]):
-    place(track, pluck(note(m), 1.4, 0.07), st[4] + 0.5 + i * 0.12)
+def padc(chord, length, vol):
+    tt = np.arange(int(SR * length)) / SR
+    env = np.minimum(1, tt / 1.5) * np.minimum(1, (length - tt) / 1.5)
+    x = sum(np.sin(2 * np.pi * note(m) * tt + 0.3 * np.sin(2 * np.pi * 0.2 * tt))
+            + 0.5 * np.sin(2 * np.pi * note(m) * 1.002 * tt) for m in chord)
+    return (x * env * vol).astype(np.float32)
 
+
+build = lambda t_: 0.55 + 0.45 * min(1.0, t_ / 16.0)             # slow build toward the reveal
+CHORDS = [([41, 48, 57, 64], 0), ([45, 52, 60, 67], 4), ([38, 50, 57, 65], 8), ([46, 53, 62, 69], 12),
+          ([41, 48, 57, 60, 64], 16)]                             # Fmaj7 - Am7 - Dm9 - Bbmaj7 - Fmaj9
+for ch, at in CHORDS:
+    put(music, padc(ch, 5.5 if at < 16 else 7.0, 0.020 * build(at) * (1.35 if at == 16 else 1)), at)
+MEL = [(0.8, 72), (2.3, 69), (3.6, 76), (5.2, 74), (6.4, 72), (7.4, 69), (8.6, 77), (9.9, 76), (11.0, 72),
+       (12.4, 74), (13.6, 77), (14.6, 81), (15.4, 79)]
+for at, m in MEL:
+    put(music, piano(m, 0.050 * build(at)), at)
+    put(music, piano(m - 12, 0.022 * build(at)), at + 0.02)
+for i, m in enumerate([65, 69, 72, 76, 81]):                      # the reveal: a soft rolled chord
+    put(music, piano(m, 0.06, 4.0), 16.2 + i * 0.11)
+ir_t = np.arange(int(SR * 2.8)) / SR                             # long, dark reverb
+ir = np.random.default_rng(3).standard_normal(len(ir_t)) * np.exp(-ir_t * 2.2)
+ir = np.convolve(ir, np.ones(30) / 30, "same").astype(np.float32)
+ir[0] = 6.0
+from scipy.signal import fftconvolve
+music = fftconvolve(music, ir)[:N].astype(np.float32) * 0.35
+
+track = river_bed(dur, 0.09)
+track += music[: len(track)]
+for b in [1.2, 2.4, 13.0, 14.2]:
+    place(track, bird(3100 + 250 * (b % 1), vol=0.03), b)
+place(track, whoosh(0.3, 0.05, 3), st[3] + 0.4 + 1.5 * 0.36)
+place(track, plop(0.07), st[3] + 0.4 + 1.5 * 0.84)
+
+# narration: four lines split at the three longest pauses
 env = np.convolve(np.abs(NARR), np.ones(2205) / 2205, "same")
-quiet = env < 0.012
-gaps = [i for i in range(int(len(NARR) * 0.3), int(len(NARR) * 0.7)) if quiet[i]]
-cut = int(np.median(gaps)) if gaps else len(NARR) // 2
-L1, L2 = NARR[:cut], NARR[cut:]
-L2 = L2[np.argmax(np.abs(L2) > 0.01):]
-place(track, L1, st[1] + 0.25)
-place(track, L2, st[3] + 0.1)
+q = env < 0.012
+runs, i0 = [], None
+for i, v in enumerate(q):
+    if v and i0 is None:
+        i0 = i
+    elif not v and i0 is not None:
+        runs.append((i - i0, i0, i))
+        i0 = None
+cuts = sorted(sorted(runs, reverse=True)[:3], key=lambda r: r[1])
+bounds = [0] + [(a_ + b_) // 2 for _, a_, b_ in cuts] + [len(NARR)]
+LINES = []
+for a_, b_ in zip(bounds[:-1], bounds[1:]):
+    seg = NARR[a_:b_]
+    nz = np.where(np.abs(seg) > 0.01)[0]
+    LINES.append(seg[max(0, nz[0] - 600): nz[-1] + 2000] if len(nz) else seg)
+print("narration lines:", [round(len(x) / SR, 2) for x in LINES])
+for clip, at in zip(LINES, [0.5, st[1] + 0.3, st[2] + 0.2, st[4] + 0.4]):
+    place(track, clip * 1.0, at)
 
 out = os.path.join(HERE, "previews" if PREVIEW else "", "FW-CREW_first_crew" + ("_preview" if PREVIEW else "") + ".mp4")
 os.makedirs(os.path.dirname(out), exist_ok=True)
