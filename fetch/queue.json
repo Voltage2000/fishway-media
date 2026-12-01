@@ -1,1 +1,23 @@
-[]
+[
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/f0gYICJcZcBfBv63PHJy/l8WlvOQxCMowMjwUrkad/content.mp3?Expires=1796169600&KeyName=assets-cdn-key-1&Signature=kkYNCTrD5Uahy3SIHopWOl8lZk4=",
+    "dest": "library/voices/cal_one_more_cast_ad.mp3",
+    "source_page": "ElevenLabs generation (voice: Cal QZ1okeFI43NQd6lXAzQ5)",
+    "licence": "Own asset (ElevenLabs output, user account)",
+    "creator": "FISHWAY"
+  },
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/viuiRVhPb50abdDMHA9A/hVvegu9YNn4ZxOXrqZt7/content.mp3?Expires=1796169600&KeyName=assets-cdn-key-1&Signature=9_CALwDnWeJMLT-HHHmMXBeKOrg=",
+    "dest": "library/voices/brody_its_practicing_ad.mp3",
+    "source_page": "ElevenLabs generation (voice: Brody 0wN5Myv5laLNGlDoK3At)",
+    "licence": "Own asset (ElevenLabs output, user account)",
+    "creator": "FISHWAY"
+  },
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/OkCb8Fxw84qpMPp625bK/EdTKW8OFDuUsW70g1gYe/content.mp3?Expires=1796169600&KeyName=assets-cdn-key-1&Signature=YhzyO4se6uBUfA0jbTK8vZHGm8U=",
+    "dest": "library/voices/brody_cal_over_here_ad.mp3",
+    "source_page": "ElevenLabs generation (voice: Brody 0wN5Myv5laLNGlDoK3At)",
+    "licence": "Own asset (ElevenLabs output, user account)",
+    "creator": "FISHWAY"
+  }
+]
