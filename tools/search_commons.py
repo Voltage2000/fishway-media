@@ -38,7 +38,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     new_log = not os.path.exists(LOG)
     seen = set(os.listdir(OUT))
-    with open(LOG, "a", newline="") as f:
+    with open(LOG, "a", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         if new_log:
             w.writerow(["file", "source_page", "licence", "creator", "downloaded_utc", "direct_url"])
@@ -50,6 +50,16 @@ def main():
                 if got >= PER_QUERY:
                     break
                 title = hit["title"]
+                try:
+                    got += fetch_one(title, w, seen)
+                except Exception as e:  # one bad file must not stop the run
+                    print("ERROR", title, repr(e))
+    json.dump([], open("fetch/commons_queries.json", "w"))
+
+
+def fetch_one(title, w, seen):
+    if True:
+        if True:
                 info = api(action="query", titles=title, prop="videoinfo",
                            viprop="url|size|extmetadata|derivatives")
                 page = next(iter(info["query"]["pages"].values()))
@@ -58,7 +68,7 @@ def main():
                 lic = clean(meta.get("LicenseShortName", {}).get("value"))
                 if not OK_LICENCES.match(lic) or "sa" in lic.lower().split():
                     print("skip licence", lic, title)
-                    continue
+                    return 0
                 derivs = vi.get("derivatives", [])
                 pick = next((d for d in derivs if "720p" in d.get("transcodekey", "")), None) \
                     or next((d for d in derivs if "480p" in d.get("transcodekey", "")), None)
@@ -67,20 +77,19 @@ def main():
                 ext = ".webm" if src.endswith(".webm") else os.path.splitext(src)[1]
                 dest_name = os.path.splitext(name)[0] + ext
                 if dest_name in seen:
-                    continue
+                    return 0
                 req = urllib.request.Request(src, headers=UA)
                 data = urllib.request.urlopen(req, timeout=180).read()
                 if len(data) > MAX_BYTES:
                     print("skip size", title)
-                    continue
+                    return 0
                 dest = os.path.join(OUT, dest_name)
                 open(dest, "wb").write(data)
                 seen.add(dest_name)
                 w.writerow([dest, vi.get("descriptionurl", ""), lic, clean(meta.get("Artist", {}).get("value")),
                             datetime.datetime.utcnow().isoformat(timespec="seconds"), src])
                 print("OK", dest, lic)
-                got += 1
-    json.dump([], open("fetch/commons_queries.json", "w"))
+                return 1
 
 
 if __name__ == "__main__":

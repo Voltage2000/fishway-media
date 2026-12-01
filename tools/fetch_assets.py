@@ -59,7 +59,7 @@ def main():
     os.makedirs(os.path.dirname(LOG), exist_ok=True)  # git does not keep empty folders
     new_log = not os.path.exists(LOG)
     failed = []
-    with open(LOG, "a", newline="") as f:
+    with open(LOG, "a", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         if new_log:
             w.writerow(["file", "source_page", "licence", "creator", "downloaded_utc", "direct_url"])
