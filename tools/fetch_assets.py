@@ -56,6 +56,7 @@ def main():
     if not queue:
         print("queue empty")
         return
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)  # git does not keep empty folders
     new_log = not os.path.exists(LOG)
     failed = []
     with open(LOG, "a", newline="") as f:

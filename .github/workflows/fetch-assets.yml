@@ -3,7 +3,7 @@
 name: fetch-assets
 on:
   push:
-    paths: ["fetch/queue.json"]
+    paths: ["fetch/queue.json", "tools/fetch_assets.py"]
   workflow_dispatch:
 permissions:
   contents: write
