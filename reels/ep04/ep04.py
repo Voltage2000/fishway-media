@@ -492,7 +492,280 @@ def s6(t):                                                        # 25-28 title 
     return a
 
 
-SHOTS = [(4.0, s1), (5.0, s2), (5.0, s3), (6.0, s4), (5.0, s5), (3.0, s6)]
+# ================================================================== v2: corrected continuity
+# Real Cal = blue tones, his own chat UI, blue hoodie sleeve.
+# Fake Cal = EP03's grey hollow-eyed impostor; he holds BRODY'S phone (EP03's '• CAL' message screen),
+#            shown with a grey sleeve. Every message/call from 'BRODY' comes from Fake Cal on that phone.
+BPHONE = plate("bphone")
+FAKE = [plate(f"fake_{k:02d}") for k in range(6, 17)]             # hollow-eyed impostor (pre-jaw) frames
+
+
+def _fake_sleeve(a):
+    out = a.copy()
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    sleeve = (r - b > 35) & (g - b > 20) & (np.arange(H)[:, None] > 300)
+    lum = (0.3 * r + 0.59 * g + 0.11 * b) / 255.0
+    out[sleeve] = (lum[sleeve, None] * 1.7 * np.array([92, 94, 100], np.float32)).clip(0, 255)
+    return out
+
+
+BPHONE_FAKE = _fake_sleeve(BPHONE)
+BSCREEN = (50, 128, 165, 300)                                     # below Brody's '• CAL' header
+
+
+def brody_phone(draw_fn, t, shake=0):
+    """Fake Cal holding Brody's phone: EP03's Brody-phone plate, grey sleeve, new content under the header."""
+    a = BPHONE_FAKE.copy()
+    x0, y0, x1, y1 = BSCREEN
+    region = a[y0:y1, x0:x1]
+    keep = region.sum(-1) > 330
+    keep[:, 10:-8] = False
+    sb = SCREEN_BG[y0 - SCREEN[1]:y1 - SCREEN[1], x0 - SCREEN[0]:x1 - SCREEN[0]]
+    region[~keep] = sb[~keep]
+    c = Canvas(a)
+    draw_fn(c, t)
+    out = c.a
+    drift = int(round(np.sin(t * 1.3) * 1))                       # handheld
+    out = np.roll(out, drift + shake, axis=1)
+    return out
+
+
+def bphone_card(c, text_, y, a=1.0, sent=False):
+    """Message on Brody's phone: Cal's messages arrive as EP03's centred card; sent ones sit right."""
+    lines = wrap(text_, 15)
+    tw = max(len(l) for l in lines) * 6 - 1
+    bh = 13 + 11 * (len(lines) - 1)
+    if sent:
+        x1 = 160
+        x0 = x1 - tw - 8
+    else:
+        x0 = int(108 - (tw + 8) / 2)
+        x1 = x0 + tw + 8
+    c.rect(x0, y, x1 + 1, y + bh, BUBBLE_ME if sent else (40, 62, 80), ease(a))
+    for i, l in enumerate(lines):
+        c.text(l, x0 + 4, y + 3 + i * 11, CREAM, ease(a))
+    return y + bh
+
+
+def _clean_device():
+    """Brody's phone on its own (for the riverbank shot): EP03 device with the fingers painted out."""
+    a = PHONE.copy()
+    x0, y0, x1, y1 = 41, 75, 176, 318
+    d = a[y0:y1, x0:x1].copy()
+    ref = d[150 - y0]                                              # a clean row of bezel + screen
+    for y in range(185 - y0, 270 - y0):
+        d[y, :8] = ref[:8]
+        d[y, -8:] = ref[-8:]
+    top = d[:14][::-1].copy()
+    top[:, 30:-30] = d[14 + 2, 30:-30]                              # no speaker slit at the bottom
+    d[-14:] = top
+    for y in range(220 - y0, y1 - y0 - 14):                         # thumb area: rebuild bezel columns
+        d[y, :8] = ref[:8]
+        d[y, -8:] = ref[-8:]
+    mask = np.ones(d.shape[:2], bool)
+    for yy_, xx_ in [(0, 0), (0, -1), (-1, 0), (-1, -1)]:          # rounded corners
+        mask[yy_, xx_] = False
+    return d, mask
+
+
+DEVICE, DEVICE_MASK = _clean_device()
+
+
+def _ground():
+    """Top-down riverbank at night: wet gravel, the water's edge along the top, in EP03's blues."""
+    rng = np.random.default_rng(12)
+    yy, xx = np.mgrid[0:H, 0:W]
+    base = np.array([10, 15, 22], np.float32) + (yy / H)[..., None] * np.array([2, 3, 4], np.float32)
+    a = np.repeat(base[None], 1, 0)[0].copy()
+    for _ in range(1400):                                          # pebbles, lit on their top edge
+        x, y = rng.integers(0, W), rng.integers(70, H)
+        r = rng.integers(1, 4)
+        col = np.array([18, 24, 32]) * rng.uniform(0.8, 1.5)
+        a[y:y + r, x:x + r + 1] = col
+        if y - 1 >= 0:
+            a[y - 1, x:x + r] = col * 1.35
+    a[:64] = np.array([6, 12, 20])                                 # water
+    return a
+
+
+GROUND = _ground()
+
+
+def riverbank_phone(t, ring=True, shadow=0.0):
+    a = GROUND.copy()
+    c = Canvas(a)
+    for i in range(30):                                            # water lapping at the edge
+        y = 4 + (i * 13) % 58
+        x = (i * 41 + t * 8) % (W + 30) - 15
+        c.rect(x, y, x + 4 + i % 5, y + 1, (40, 60, 80), 0.5)
+    edge = 62 + int(round(np.sin(t * 1.6) * 1.5))
+    c.rect(0, edge, W, edge + 2, (34, 50, 66), 0.8)
+    # the screen's light on the gravel
+    glow = np.clip(1 - np.sqrt(((np.mgrid[0:H, 0:W][1] - 108) / 110.0) ** 2 + ((np.mgrid[0:H, 0:W][0] - 200) / 150.0) ** 2), 0, 1)
+    k = (0.55 + 0.45 * np.sin(t * 10)) if ring else 0.35
+    c.a = c.a * (1 + glow[..., None] * 1.2 * k)
+    dx = (1 if int(t * 40) % 2 else -1) if ring and (t % 1.0) < 0.5 else 0
+    ox, oy = 41 + dx, 80
+    dev = DEVICE.copy()
+    sx0, sy0 = 6, 6
+    scr = dev[sy0:-sy0, sx0:-sx0]
+    scr[:] = SCREEN_BG[: scr.shape[0], : scr.shape[1]]
+    region = c.a[oy:oy + dev.shape[0], ox:ox + dev.shape[1]]
+    region[DEVICE_MASK] = dev[DEVICE_MASK]
+    cc = Canvas(c.a)
+    cc.ctext("INCOMING CALL" if ring else "MISSED CALL", oy + 40, GREY, 1.0, "s", cx=108 + dx)
+    cc.ctext("CAL", oy + 70, CREAM, 1.0, "b", cx=108 + dx)
+    if ring:
+        cc.rect(78 + dx, oy + 190, 98 + dx, oy + 210, (150, 52, 52))
+        cc.rect(118 + dx, oy + 190, 138 + dx, oy + 210, (52, 118, 86))
+    out = cc.a
+    if shadow:                                                     # someone steps over it
+        yy = np.arange(H)[:, None, None]
+        edge_y = -60 + shadow * (H + 120)
+        m = np.clip((edge_y - yy) / 60.0, 0, 1) * 0.75
+        out = out * (1 - m)
+    return out
+
+
+def fake_face(t):
+    a = seq(FAKE, t * 0.8).copy()
+    yy = np.arange(H)[:, None, None] / H
+    light = np.clip((yy - 0.45) / 0.55, 0, 1)                       # phone glow from below
+    a = a * (0.75 + 0.25 * light) + np.array([40, 60, 80]) * light * 0.25
+    return pan(a, -t * 2)
+
+
+def connected_screen(c, t):
+    c.ctext("CONNECTED", 104, (120, 170, 140), 1.0, "s", cx=108)
+    draw_avatar(c, 108, 150)
+    c.ctext("BRODY", 178, CREAM, 1.0, "n", cx=108)
+    secs = int(t)
+    c.ctext(f"00:0{min(9, secs)}", 194, GREY, 1.0, "n", cx=108)
+    c.rect(98, 268, 118, 288, (150, 52, 52))
+    c.rect(102, 277, 114, 279, CREAM)
+
+
+def incoming_then_answer(c, t):
+    if t < 1.3:
+        incoming_screen(c, t)
+    else:
+        incoming_screen(c, t)
+        k = min(1.0, (t - 1.3) / 0.15)
+        c.rect(124, 266, 147, 289, (120, 210, 160), 0.6 * (1 - abs(1 - 2 * k)))
+
+
+def v_a(t):                                                        # 0-3.0 continuity: real Cal's chat
+    toast_a = 1.0 - ease((t - 0.5) / 0.4)
+    typed = "BRODY?"
+    msgs, receipt = [], ("READ 11:47", 1.0)
+    typing = ("", int(t * 3) % 2 == 0)
+    if 0.9 <= t < 1.9:
+        typing = (typed[:min(len(typed), int((t - 0.9) / 0.14) + 1)], int(t * 4) % 2 == 0)
+    elif t >= 1.9:
+        msgs = [("BRODY?", ME, (t - 1.9) / 0.25)]
+        receipt = ("DELIVERED", ease((t - 2.2) / 0.3))
+    return chat(t, False, msgs, "BRODY IS NOW\nOFFLINE.", toast_a, receipt, typing)
+
+
+def v_b(t):                                                        # 3.0-4.2 alone by the river
+    return pan(wide(3 + t), -t * 2)
+
+
+def v_c(t):                                                        # 4.2-5.4 calling Brody
+    return phone(calling_screen, t)
+
+
+def v_d(t):                                                        # 5.4-7.8 Brody's phone on the bank
+    if t < 1.7:
+        return riverbank_phone(t)
+    return riverbank_phone(t, ring=t < 2.05, shadow=ease((t - 1.6) / 0.6))
+
+
+def v_e(t):                                                        # 7.8-9.2 Fake Cal picks it up
+    return fake_face(t)
+
+
+def v_f(t):                                                        # 9.2-12.0 Fake Cal types on Brody's phone
+    def draw(c, tt):
+        y = bphone_card(c, "BRODY?", 136)
+        typed1, typed2 = "I'M OKAY.", "WHERE ARE YOU?"
+        field = ""
+        if tt < 0.9:
+            field = typed1[:int(tt / 0.09) + 1]
+        elif tt < 1.1:
+            field = ""
+        elif tt < 2.3:
+            field = typed2[:int((tt - 1.1) / 0.08) + 1]
+        if tt >= 0.9:
+            y = bphone_card(c, typed1, y + 10, (tt - 0.9) / 0.2, sent=True)
+        if tt >= 2.3:
+            y = bphone_card(c, typed2, y + 10, (tt - 2.3) / 0.2, sent=True)
+        c.rect(54, 278, 162, 292, BG_HEAD)
+        c.text(field[-17:], 57, 282, CREAM)
+        if int(tt * 4) % 2 == 0:
+            c.rect(57 + len(field[-17:]) * 6, 281, 58 + len(field[-17:]) * 6, 290, CREAM)
+    return brody_phone(draw, t)
+
+
+V_G_MSGS = [("BRODY?", ME, 1.0)]
+
+
+def v_g(t):                                                        # 12.0-14.6 real Cal receives them
+    online = True
+    toast_a = ease(t / 0.15) * (1 - ease((t - 0.8) / 0.3))
+    buzz = (1 if int(t * 40) % 2 else -1) if (t < 0.3 or 0.4 < t < 0.65 or 0.9 < t < 1.15) else 0
+    msgs = list(V_G_MSGS)
+    if t >= 0.4:
+        msgs.append(("I'M OKAY.", THEM, (t - 0.4) / 0.2))
+    if t >= 0.9:
+        msgs.append(("WHERE ARE YOU?", THEM, (t - 0.9) / 0.2))
+    typed = "I'M BY THE RIV"
+    typing = ("", int(t * 3) % 2 == 0)
+    if t >= 1.4:
+        n = min(len(typed), int((t - 1.4) / 0.08) + 1)
+        typing = (typed[:n], True)
+    return chat(t, online, msgs, "BRODY IS NOW\nONLINE.", toast_a, ("READ", 1.0), typing, buzz)
+
+
+def v_h(t):                                                        # 14.6-16.4 a voice nearby. He stops.
+    a = pan(seq(CAL_B, t * 0.6), t * 2).copy()
+    c = Canvas(a)
+    k = ease((t - 0.35) / 0.2) * (1 - ease((t - 1.5) / 0.25))
+    if k > 0:
+        subtitle(c, "BRODY", "CAL?", k)
+    return c.a
+
+
+def v_i(t):                                                        # 16.4-18.0 Fake Cal calls from Brody's phone
+    def draw(c, tt):
+        c.ctext("CALLING", 150, GREY, 1.0, "s", cx=108)
+        c.ctext("CAL", 166, CREAM, 1.0, "b", cx=108)
+        c.ctext("." * (1 + int(tt * 2.5) % 3), 184, GREY, 1.0, "n", cx=108)
+        c.rect(98, 262, 118, 280, (150, 52, 52))
+        c.rect(102, 270, 114, 272, CREAM)
+    return brody_phone(draw, t)
+
+
+def v_j(t):                                                        # 18.0-19.7 real Cal: incoming 'BRODY' -> answers
+    shake = (1 if int(t * 40) % 2 else -1) if (t < 1.3 and (t % 1.1) < 0.55) else 0
+    return phone(incoming_then_answer, t, shake)
+
+
+def v_k(t):                                                        # 19.7-21.3 connected. 'Found you.'
+    a = phone(connected_screen, t + 1)
+    c = Canvas(a)
+    k = ease((t - 0.45) / 0.12)
+    if k > 0:
+        subtitle(c, "CAL", "FOUND YOU.", k, name_col=(150, 186, 220))
+    return c.a
+
+
+def v_black(t):
+    return black()
+
+
+SHOTS = [(3.0, v_a), (1.2, v_b), (1.2, v_c), (2.4, v_d), (1.4, v_e), (2.8, v_f), (2.6, v_g), (1.8, v_h),
+         (1.6, v_i), (1.7, v_j), (1.6, v_k), (0.4, v_black), (3.3, s6)]
 ST = np.cumsum([0] + [d for d, _ in SHOTS])
 DUR = float(ST[-1])
 
@@ -650,6 +923,78 @@ def build_audio(brody_voice):
     return st
 
 
+def phoneline(x):
+    """Voice heard through a phone earpiece: band-limited, slightly crushed."""
+    lo = lowpass(x, 14)
+    band = lowpass(x, 3) - lo
+    return (np.tanh(band * 3.0) * 0.6).astype(np.float32)
+
+
+def gravel(seed):
+    n = int(SR * 0.18)
+    t = np.arange(n) / SR
+    return lowpass(noise(n, seed), 2) * np.exp(-t * 25) * 0.35
+
+
+def build_audio2(brody_voice, cal_voice):
+    m = Mix(DUR)
+    T = ST
+    amb = river(DUR + 1, 3) * 0.2
+    m.add(amb[: int(SR * T[11])], 0, 0.0)
+    m.add(river(1.2, 9) * 0.12, T[1], -0.2)
+    m.add(river(2.4, 10) * 0.18, T[3], 0.0)                       # at the water's edge
+    for i in range(6):
+        m.add(key_click(i), T[0] + 0.9 + i * 0.14, 0.1)
+    m.add(sent_whoosh(), T[0] + 1.9)
+    m.add(ringback(1.2), T[2] + 0.05, 0.1)
+    rt = ringtone(4.0)
+    m.add(rt[: int(SR * 1.15)], T[2] + 0.25, -0.75, 0.25)          # faint, off to the left...
+    dry = ringtone(3.0)
+    m.add(dry[: int(SR * 2.05)], T[3], 0.0, 0.5)                    # ...right here, on the gravel
+    for k in np.arange(0, 2.0, 1.0):
+        m.add(buzz(0.5, 0.11) + lowpass(noise(int(SR * 0.5), 30 + int(k)), 2) * 0.03, T[3] + k)
+    m.add(gravel(41), T[3] + 1.55)                                  # a step
+    m.add(gravel(42), T[3] + 1.95)
+    m.env(T[3] + 2.05, T[3] + 2.08, 1.0, 0.25)                      # picked up: ringing stops
+    t_ = np.arange(int(SR * 1.6)) / SR
+    m.add((np.sin(2 * np.pi * 49 * t_) * np.minimum(1, t_ / 0.5) * np.minimum(1, (1.6 - t_) / 0.4) * 0.07)
+          .astype(np.float32), T[4])
+    m.env(T[4] + 1.4, T[4] + 1.6, 0.25, 1.0)
+    for i in range(9):
+        m.add(key_click(60 + i), T[5] + i * 0.09, 0.0)
+    m.add(sent_whoosh(), T[5] + 0.9)
+    for i in range(14):
+        m.add(key_click(80 + i), T[5] + 1.1 + i * 0.08, 0.0)
+    m.add(sent_whoosh(), T[5] + 2.3)
+    m.add(buzz(0.3), T[6])
+    m.add(notif(0.16), T[6] + 0.02)
+    m.add(buzz(0.25), T[6] + 0.4)
+    m.add(notif(0.16), T[6] + 0.4)
+    m.add(buzz(0.25), T[6] + 0.9)
+    m.add(notif(0.16), T[6] + 0.9)
+    for i in range(14):
+        m.add(key_click(100 + i), T[6] + 1.4 + i * 0.08, 0.1)
+    m.env(T[7], T[7] + 0.3, 1.0, 0.4)                               # the world drains away
+    v = reverb(lowpass(brody_voice, 3), 1.4, 0.45, 7)
+    m.add(v, T[7] + 0.35, -0.6, 1.1)
+    m.add(tone(880, 0.05, 0.05), T[8] + 0.1, 0.0)                    # Brody's phone dials out
+    for k in [0.0, 1.1]:
+        m.add(buzz(0.55, 0.15), T[9] + k)
+    m.add(tone(1500, 0.04, 0.08), T[9] + 1.3)                        # answered
+    hiss = lowpass(noise(int(SR * 1.6), 77), 4) * 0.012
+    m.add(hiss, T[10], 0.0)
+    m.add(phoneline(cal_voice) * 1.6, T[10] + 0.45, 0.0)
+    m.L[int(T[11] * SR): int(T[12] * SR)] = 0                        # hard cut to black: nothing
+    m.R[int(T[11] * SR): int(T[12] * SR)] = 0
+    t_ = np.arange(int(SR * 3.3)) / SR
+    drone = (np.sin(2 * np.pi * 55 * t_) + 0.5 * np.sin(2 * np.pi * 82.4 * t_)) * np.minimum(1, t_ / 0.6) * \
+        np.minimum(1, (3.3 - t_) / 0.8) * 0.05
+    m.add(drone.astype(np.float32), T[12])
+    n = int(DUR * SR)
+    st = np.stack([m.L[:n], m.R[:n]], 1)
+    return st / max(1e-6, np.abs(st).max()) * 0.80
+
+
 # ------------------------------------------------------------------ render
 def frame_at(t):
     for (d, fn), t0 in zip(SHOTS, ST[:-1]):
@@ -667,7 +1012,14 @@ def main():
     v = np.frombuffer(raw, np.float32).copy()
     nz = np.where(np.abs(v) > 0.01)[0]
     v = v[max(0, nz[0] - 600): nz[-1] + 2400]
-    audio = build_audio(v)
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", os.path.join(HERE, "..", "..", "library", "voices",
+                          "cal_found_you_ad.mp3"), "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
+                         capture_output=True, check=True).stdout
+    cv = np.frombuffer(raw, np.float32).copy()
+    nz = np.where(np.abs(cv) > 0.01)[0]
+    cv = cv[max(0, nz[0] - 400): nz[-1] + 1200]
+    print("found-you length", round(len(cv) / SR, 2))
+    audio = build_audio2(v, cv)
     wav = out + ".wav"
     with wave.open(wav, "wb") as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
