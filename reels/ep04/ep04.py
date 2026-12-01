@@ -877,7 +877,7 @@ def v_k(t):                                                        # connected. 
     c = Canvas(a)
     k = ease((t - 0.25) / 0.12)
     if k > 0:
-        subtitle(c, "CAL", "FOUND YOU.", k, name_col=(150, 186, 220))
+        c.ctext("FOUND YOU.", 70, (231, 223, 210), k, "b")          # no speaker label: the voice says who it is
     return c.a
 
 
