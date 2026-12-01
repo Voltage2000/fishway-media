@@ -422,8 +422,9 @@ ir[0] = 6.0
 from scipy.signal import fftconvolve
 music = fftconvolve(music, ir)[:N].astype(np.float32) * 0.35
 
-track = river_bed(dur, 0.09)
-track += music[: len(track)]
+track = river_bed(dur, 0.12)
+# music removed at owner request (2026-12-01): narration + natural river ambience only
+# track += music[: len(track)]
 for b in [1.2, 2.4, 13.0, 14.2]:
     place(track, bird(3100 + 250 * (b % 1), vol=0.03), b)
 place(track, whoosh(0.3, 0.05, 3), st[3] + 0.4 + 1.5 * 0.36)
