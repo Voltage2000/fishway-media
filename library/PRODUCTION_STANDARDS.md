@@ -34,3 +34,6 @@ Publish only at 90+ on the independent review with no major defect. Below that, 
   (there is no annoyed Cal).
 - Close-ups: the sheet's expression crops end in hard edges. They need proper bust framing, or new
   bust art built from the portraits.
+
+## Character voices (locked)
+- **Brody:** custom-designed ElevenLabs voice "Brody" (voice_id `0wN5Myv5laLNGlDoK3At`), picked by owner 2026-12-01. Brief: big bearded Canadian outdoorsman, 30s, very deep, husky, chesty, a little raspy; warm, loud, goofy. Model eleven_v4 with inline tags. Old-voice takes kept in `library/voices/superseded/`.
