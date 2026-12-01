@@ -198,7 +198,7 @@ for k in range(6):                                                     # wing fl
     place(track, splash(0.08, 9 + k), st[3] + 1.3 + k * 0.07)
 mask = (np.arange(len(track)) / SR >= st[4]) & (np.arange(len(track)) / SR < st[5])
 track[mask] *= 0.4                                                     # dead air on Cal's stare
-place(track, V["tooloud"] * 1.0, st[5] + 0.3)
+place(track, V["tooloud"] * 1.6, st[5] + 0.3)
 for i, m in enumerate([67, 72, 76, 79]):
     place(track, pluck(note(m), 0.9, 0.1), st[6] + 0.4 + i * 0.12)
 fade = int(SR * 0.6)

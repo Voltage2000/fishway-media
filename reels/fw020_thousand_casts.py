@@ -193,7 +193,7 @@ for i, m in enumerate(motif):
     place(track, pluck(note(m), 0.5, 0.07), st[1] + i * (st[3] - st[1]) / len(motif))
 for k in np.arange(st[1], st[3], 0.32):                               # a soft tick per cast
     place(track, blip(1800, 0.02, 0.03), k)
-place(track, V["999"], st[3] + 0.3)
+place(track, V["999"] * 1.3, st[3] + 0.15)
 t_ = np.arange(len(track)) / SR
 track[(t_ > st[3]) & (t_ < st[4])] *= 0.7
 place(track, splash(0.7, 50), st[4] + 0.25)                           # the take + jump
