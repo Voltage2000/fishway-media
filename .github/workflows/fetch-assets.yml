@@ -1,5 +1,5 @@
-# Downloads queued assets (fetch/queue.json) and searches Wikimedia Commons for
-# freely licensed footage (fetch/commons_queries.json), then commits the files.
+# Downloads queued assets (fetch/queue.json) and searches Pexels for licensed stock
+# footage (fetch/pexels_queries.json), then commits the new files to the library.
 name: fetch-assets
 on:
   push:
@@ -7,15 +7,20 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:            # never run two downloads at once (they would clash on push)
+  group: fetch-assets
+  cancel-in-progress: false
 jobs:
   fetch:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/fetch_assets.py 2>&1 | tee fetch/last_run.log
-      - run: |
-          if [ -s fetch/commons_queries.json ] && [ "$(cat fetch/commons_queries.json)" != "[]" ]; then
-            python3 tools/search_commons.py 2>&1 | tee -a fetch/last_run.log
+      - env:
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+        run: |
+          if [ -s fetch/pexels_queries.json ] && [ "$(cat fetch/pexels_queries.json)" != "[]" ]; then
+            python3 tools/search_pexels.py 2>&1 | tee -a fetch/last_run.log
           fi
       - name: Commit downloaded files
         if: always()
@@ -23,5 +28,7 @@ jobs:
           git config user.name "fishway-asset-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -A
-          git diff --cached --quiet || git commit -m "Fetch queued assets"
+          git diff --cached --quiet && exit 0
+          git commit -m "Fetch queued assets"
+          git pull --rebase origin main   # pick up anything pushed meanwhile
           git push
