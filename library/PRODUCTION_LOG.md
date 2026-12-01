@@ -50,3 +50,20 @@ drafts and will not be published in their current form. FW-011 and After Dark EP
 | **Total** | 100 | **81** | Below the 90 publishing bar: held for owner review, not published. |
 
 **What closes the gap to 90+:** real in-between animation frames (walk, turn, cast, reel-in). The handoff notes say the editable EP01 character layers and EP02 monster animation live in an older workspace that this one cannot reach.
+
+## 2026-12-01 (afternoon) - Pipeline v2 + benchmarks FW-019 v2 / FW-020
+
+**Built:** animation library (`tools/animlib.py`: validated 4-frame walk cycles for Cal and Brody); sprite
+extraction v3 (blue-tint keying, full-width cells so wide poses aren't sliced, border-line filter, frameless
+busts); environment library (`tools/envlib.py`: 5 times of day, painted depth, river reflections, current
+seam, rays, mist, rim light, shadows, foreground sway, steelhead leap, wakes, flock, rod rig with hooked mode);
+voice workflow (ElevenLabs generation -> GitHub download -> `library/voices/`, syllable-synced talk poses and
+lip-sync); large plated subtitles.
+
+**Independent review scores:** round 1 - FW-019 58, FW-020 52; round 2 - FW-019 61, FW-020 62. Both FIX FIRST.
+Neither is published.
+- Fixed between rounds: Brody clipping (crop bug at source), missing rod at the hook-up, tiny subtitles,
+  invisible wakes and birds, flat hook (FW-020 now opens on the payoff).
+- Still open: close-up framing regression (floating heads, crop edges); Cal's rod line not reaching the water
+  when he faces left; Cal's smirk hidden because the voice runs to the end of the shot; Cal smiling during the
+  shout (no annoyed expression exists); no visible casting loop; snow section still flat.

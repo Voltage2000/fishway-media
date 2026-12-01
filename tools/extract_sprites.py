@@ -25,14 +25,22 @@ CAL_N = ["idle", "talk_a", "talk_b", "react", "nod", "think", "point", "excited"
 BRODY_X = [320, 445, 570, 694, 818, 945, 1070, 1195, 1320, 1417]
 BRODY_N = ["idle", "talk_a", "talk_b", "react", "cheer", "point", "think", "laugh", "agree", "pump"]
 BOXES = {}
-for x, n in zip(CAL_X, CAL_N):
-    BOXES[f"cal_{n}"] = (x, 113, x + (101 if n == "arms_crossed" else 88), 263)
-for x, n in zip(BRODY_X, BRODY_N):
-    BOXES[f"brody_{n}"] = (x, 338, x + (111 if n == "pump" else 98), 489)
+# each pose gets the full cell width (up to the next cell) so wide poses - a raised fist, a
+# pointing arm - are never sliced; neighbouring cell borders are removed by the line filter below
+for i, (x, n) in enumerate(zip(CAL_X, CAL_N)):
+    right = CAL_X[i + 1] - 6 if i + 1 < len(CAL_X) else 1530
+    BOXES[f"cal_{n}"] = (x - 8, 113, right, 263)
+for i, (x, n) in enumerate(zip(BRODY_X, BRODY_N)):
+    right = BRODY_X[i + 1] - 4 if i + 1 < len(BRODY_X) else 1530
+    BOXES[f"brody_{n}"] = (x - 6, 338, right, 489)
 for i, n in enumerate(["neutral", "talk", "surprised", "smirk", "laugh"]):
     BOXES[f"cal_face_{n}"] = (95 + i * 92, 608, 177 + i * 92, 690)
 for i, n in enumerate(["neutral", "talk", "excited", "surprised", "laugh"]):
     BOXES[f"brody_face_{n}"] = (95 + i * 92, 730, 177 + i * 92, 812)
+for i, n in enumerate(["neutral", "talk", "surprised", "smirk", "laugh"]):      # frameless busts
+    BOXES[f"cal_bust_{n}"] = (99 + i * 92, 612, 173 + i * 92, 687)
+for i, n in enumerate(["neutral", "talk", "excited", "surprised", "laugh"]):
+    BOXES[f"brody_bust_{n}"] = (99 + i * 92, 734, 173 + i * 92, 809)
 BOXES.update({
     "cal_portrait": (12, 112, 150, 305), "brody_portrait": (14, 337, 185, 538),
     "cal_phone_hold": (620, 595, 690, 685), "cal_phone_show": (728, 595, 815, 685),
@@ -68,8 +76,20 @@ def key_out(cell, fringe=42):
     lab, n = ndimage.label(solid)              # drop specks
     if n:
         sizes = ndimage.sum(solid, lab, range(1, n + 1))
-        keep = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s >= 25])
-        solid &= keep
+        objs = ndimage.find_objects(lab)
+        keep_ids = []
+        for i, (sz, sl) in enumerate(zip(sizes, objs)):
+            hh, ww = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
+            thin_line = min(hh, ww) <= 3 and max(hh, ww) > 12     # leftover cell border / label line
+            if sz >= 25 and not thin_line:
+                keep_ids.append(i + 1)
+        solid &= np.isin(lab, keep_ids)
+        # keep only the main figure plus pieces near it (drops bits of a neighbouring cell)
+        lab2, n2 = ndimage.label(ndimage.binary_dilation(solid, iterations=3))
+        if n2 > 1:
+            sizes2 = ndimage.sum(solid, lab2, range(1, n2 + 1))
+            main = int(np.argmax(sizes2)) + 1
+            solid &= lab2 == main
     a[..., 3] = np.where(solid, 255, 0)
     a[~solid, :3] = 0
     out = Image.fromarray(a)

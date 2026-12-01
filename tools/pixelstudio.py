@@ -275,3 +275,42 @@ def pluck(freq, dur=0.6, vol=0.12):
 
 def note(m):
     return 440 * 2 ** ((m - 69) / 12)
+
+
+# ---------------------------------------------------------------- voices + lip/pose sync
+def load_voice(path):
+    """Decode an mp3/wav to float32 mono at SR using ffmpeg."""
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-f", "f32le", "-ac", "1",
+                          "-ar", str(SR), "-"], capture_output=True, check=True).stdout
+    a = np.frombuffer(raw, np.float32).copy()
+    nz = np.where(np.abs(a) > 0.01)[0]                    # trim leading/trailing silence
+    return a[max(0, nz[0] - 800): nz[-1] + 1600] if len(nz) else a
+
+
+def speaking(voice, t, win=0.06, thresh=0.04):
+    """True while the voice clip is audibly speaking at time t (seconds into the clip)."""
+    i = int(t * SR)
+    if t < 0 or i >= len(voice):
+        return False
+    seg = voice[i: i + int(win * SR)]
+    return bool(len(seg)) and float(np.sqrt(np.mean(seg ** 2))) > thresh
+
+
+def talk_pose(prefix, voice, t, rest):
+    """Alternate the sheet's two talk poses on syllables; fall back to `rest` in pauses."""
+    if speaking(voice, t):
+        return f"{prefix}_talk_a" if int(t * 7) % 2 == 0 else f"{prefix}_talk_b"
+    return rest
+
+
+def subtitle(canvas, text, y=150, size=17):
+    """Large pixel-font subtitle on a dark plate - readable on a phone with the sound off."""
+    d = ImageDraw.Draw(canvas, "RGBA")
+    f = font(size)
+    while d.textlength(text, font=f) > CW - 24 and size > 11:
+        size -= 1
+        f = font(size)
+    w = d.textlength(text, font=f)
+    x = (CW - w) / 2
+    d.rectangle([x - 6, y - 4, x + w + 6, y + size + 5], fill=(8, 12, 18, 190))
+    d.text((x, y), text, font=f, fill=CREAM)
