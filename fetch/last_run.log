@@ -1,6 +1,4 @@
 /home/runner/work/fishway-media/fishway-media/tools/fetch_assets.py:73: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
   item.get("creator", ""), datetime.datetime.utcnow().isoformat(timespec="seconds"),
-OK library/voices/cal_one_more_cast_ad.mp3 42664 bytes
-OK library/voices/brody_its_practicing_ad.mp3 47680 bytes
-OK library/voices/brody_cal_over_here_ad.mp3 50187 bytes
+OK library/voices/brody_we_need_to_leave_ad.mp3 53949 bytes
 PEXELS_API_KEY secret is not set - skipping Pexels search
