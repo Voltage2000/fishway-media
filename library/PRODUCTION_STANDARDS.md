@@ -37,3 +37,21 @@ Publish only at 90+ on the independent review with no major defect. Below that, 
 
 ## Character voices (locked)
 - **Brody:** custom-designed ElevenLabs voice "Brody" (voice_id `0wN5Myv5laLNGlDoK3At`), picked by owner 2026-12-01. Brief: big bearded Canadian outdoorsman, 30s, very deep, husky, chesty, a little raspy; warm, loud, goofy. Model eleven_v4 with inline tags. Old-voice takes kept in `library/voices/superseded/`.
+
+## Animation library v2 (tools/actlib.py) - 2026-12-01
+- **Cast cycle** `cast()` / `Angler.cast_and_drift()`: ready (idle) -> load (rod back over the shoulder: brody_cheer / cal_think) -> drive (brody_pump, marks stripped / cal_point) -> follow-through (point), float flies on a looping line and plops; `power` and `dur` express fatigue.
+- **Fish on** `Angler.fish_on()`: rod high and bent, tight line; `thrash()` at the fish.
+- **Rod**: cork handle, spinning reel, guides, tapered blank, bend; balsa stick float with states air / drift / dip / gone.
+- **Lip-sync on any pose** `face_swap(body, talking_pose)`: official face rows copied onto the action pose, aligned on the cap. Use this instead of cutting to talking poses (keeps rods/props in hand).
+- **Acting ops** (row removal/offset only, no new colours - `validate_ops()`): slump (fatigue), squash (anticipation), hop (startle), tremble (flinch/cold), bob (breathing).
+- **Fish**: `fish_roll` (head-dorsal-tail rise), `fish_shadow`, `envlib.vwake` bolt, `Steelhead.leap`.
+- **FX**: sweat, zzz, cold breath, snow on caps, startle lines. **SFX**: whoosh, plop, ratchet, drag, thud.
+- **Wading** `RiverWorld.place_wading()`: legs seen through the water + current wrapping the legs.
+- Close-ups: use 2x medium shots of the FULL sprite in the scene (never frameless busts - they read as floating heads).
+
+## Environment library v2 (tools/envlib.py RiverWorld options)
+horizon / bank_y (composition), water riffle|glassy, bank gravel|grass|snow, far pines|cedars|hills, props (sheet sprites), boulders (half-submerged rocks with foam), weather fog|rain|snow, 5 times of day.
+- FW-019 = glassy dawn pool, grass bank, cedars, tree + log. FW-020 = riffle run, gravel bar, boulder seam, wading. Never reuse a composition in consecutive reels.
+
+## Audio
+- Master to about -15 LUFS integrated, true peak <= -1.5 dBTP (compressor + loudnorm after render).

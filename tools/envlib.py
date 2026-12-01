@@ -93,9 +93,24 @@ def sway(img, t, amp=1.5, speed=1.4, phase=0.0):
 
 
 class RiverWorld:
-    def __init__(self, width=420, tod="dawn", seed=1):
+    """Composition options (environment library v2):
+        horizon   y of the far bank (lower = more sky, higher = more water)
+        bank_y    where characters on the near bank stand
+        water     "riffle" (current seam, broken reflection) | "glassy" (slow pool, clear reflection)
+        bank      "gravel" | "grass" | "snow"
+        far       "pines" | "cedars" (taller, denser far bank) | "hills" (open, low treeline)
+        props     list of (sprite_name, x, y, flip) dressing the near bank / water
+        boulders  list of (x, y, r) mid-river rocks with foam
+        weather   None | "fog" | "rain" | "snow"
+    """
+
+    def __init__(self, width=420, tod="dawn", seed=1, horizon=HORIZON, bank_y=BANK_Y, water="riffle",
+                 bank="gravel", far="pines", props=(), boulders=(), weather=None):
         self.w, self.tod, self.p = width, tod, TOD[tod]
         self.rng = np.random.default_rng(seed)
+        self.horizon, self.bank_y = horizon, bank_y
+        self.water_mode, self.bank_kind, self.far = water, ("snow" if tod == "snow" else bank), far
+        self.props, self.boulders, self.weather = list(props), list(boulders), weather
         self.back = self._build_back()          # everything above the waterline
         self.bank = self._build_bank()
         self.mist = self._mist_tex()
@@ -107,7 +122,7 @@ class RiverWorld:
     # ---------- static layers
     def _build_back(self):
         p, w = self.p, self.w
-        a = dither_grad(w, HORIZON, p["sky"])
+        a = dither_grad(w, self.horizon, p["sky"])
         img = Image.fromarray(a.clip(0, 255).astype(np.uint8)).convert("RGBA")
         d = ImageDraw.Draw(img, "RGBA")
         if self.tod == "night":                                         # stars
@@ -128,32 +143,46 @@ class RiverWorld:
             cl[..., :3] = np.where((n > 0.62)[..., None], lit, body)       # lit tops, darker bellies
             cl[..., 3] = ((n > 0.48) * 110 + (n > 0.62) * 90).astype(np.uint8)
             img.alpha_composite(Image.fromarray(cl), (0, 50))
-        for i, (col, base, amp) in enumerate([(p["ridge"][0], 196, 14), (p["ridge"][1], 210, 10)]):
-            pts = [(0, HORIZON)] + [(x, base + amp * np.sin(x / (40 + i * 17) + i) + 5 * np.sin(x / 9 + i))
-                                    for x in range(0, w + 1, 3)] + [(w, HORIZON)]
+        H = self.horizon
+        ridge = [(p["ridge"][0], H - 40, 14), (p["ridge"][1], H - 26, 10)]
+        if self.far == "hills":
+            ridge = [(p["ridge"][0], H - 30, 22), (p["ridge"][1], H - 14, 8)]
+        for i, (col, base, amp) in enumerate(ridge):
+            pts = [(0, self.horizon)] + [(x, base + amp * np.sin(x / (40 + i * 17) + i) + 5 * np.sin(x / 9 + i))
+                                    for x in range(0, w + 1, 3)] + [(w, self.horizon)]
             d.polygon(pts, fill=col + (255,))
         sun_right = p["sun"][0] > w / 2
-        for row, (dark, light), h0 in [(0, (p["pine"][0], tuple(min(255, v + 18) for v in p["pine"][0])), 22),
-                                       (1, (p["pine"][1], tuple(min(255, v + 22) for v in p["pine"][1])), 34)]:
+        sizes = {"pines": (22, 34), "cedars": (34, 52), "hills": (10, 16)}[self.far]
+        for row, (dark, light), h0 in [(0, (p["pine"][0], tuple(min(255, v + 18) for v in p["pine"][0])), sizes[0]),
+                                       (1, (p["pine"][1], tuple(min(255, v + 22) for v in p["pine"][1])), sizes[1])]:
             x = -10
             while x < w + 10:
                 h = int(h0 + self.rng.integers(-6, 9))
                 tr = conifer(h, dark, light, sun_right)
-                img.alpha_composite(tr, (int(x), HORIZON - h - 1 + row * 2))
-                x += self.rng.integers(5, 11) if row else self.rng.integers(6, 13)
+                img.alpha_composite(tr, (int(x), self.horizon - h - 1 + row * 2))
+                gap = (14, 30) if self.far == "hills" else ((5, 11) if row else (6, 13))
+                x += self.rng.integers(*gap)
         if self.tod == "snow":                                          # snow caps on the far bank
             for x in range(0, w, 2):
-                d.point((x, HORIZON - 1), fill=(236, 238, 242, 255))
+                d.point((x, self.horizon - 1), fill=(236, 238, 242, 255))
         return img
 
     def _build_bank(self):
         p, w = self.p, self.w
-        h = CH - (BANK_Y - 14)
+        h = CH - (self.bank_y - 14)
+        if self.bank_kind == "grass":
+            p = dict(p, bank=tuple(int(v * self.p["expose"]) for v in (58, 66, 40)))
         top = tuple(min(255, v + 18) for v in p["bank"])
         a = dither_grad(w, h, [(0, top), (0.15, p["bank"]), (1, tuple(int(v * 0.55) for v in p["bank"]))], 6)
         img = Image.fromarray(a.clip(0, 255).astype(np.uint8)).convert("RGBA")
         d = ImageDraw.Draw(img)
-        for _ in range(60 if self.tod == "snow" else 260):              # pebbles with a lit top edge
+        if self.bank_kind == "grass":                                     # grassy bank: green tufts
+            for _ in range(500):
+                x, y = self.rng.integers(0, w), self.rng.integers(2, h)
+                g = (int(46 + self.rng.integers(0, 30)), int(70 + self.rng.integers(0, 40)), 38)
+                g = tuple(int(v * self.p["expose"]) for v in g)
+                d.line([x, y, x + self.rng.integers(-1, 2), y - self.rng.integers(2, 5)], fill=g)
+        for _ in range({"snow": 60, "grass": 70}.get(self.bank_kind, 260)):  # pebbles with a lit top edge
             x, y = self.rng.integers(0, w), self.rng.integers(6, h)
             s = self.rng.integers(1, 4)
             k = self.rng.uniform(0.8, 1.2)
@@ -165,9 +194,38 @@ class RiverWorld:
             for _ in range(400):
                 d.point((self.rng.integers(0, w), self.rng.integers(0, h)), fill=(240, 242, 246))
         rock = tint(sprite("env_rock"), p["light"], p["light_amt"])
-        img.alpha_composite(rock, (int(w * 0.05), 22))
-        img.alpha_composite(rock.transpose(Image.FLIP_LEFT_RIGHT), (int(w * 0.80), 40))
+        if not self.props:                                                # default dressing
+            img.alpha_composite(rock, (int(w * 0.05), 22))
+            img.alpha_composite(rock.transpose(Image.FLIP_LEFT_RIGHT), (int(w * 0.80), 40))
         return img
+
+    def _dress(self, img):
+        """Props on the near bank / far bank (trees, logs, rocks), graded to the scene."""
+        for name, x, y, flip in self.props:
+            s = sprite(name)
+            s = s.transpose(Image.FLIP_LEFT_RIGHT) if flip else s
+            s = tint(s, self.p["light"], self.p["light_amt"])
+            a = np.array(s)
+            a[..., :3] = (a[..., :3] * self.p["expose"]).astype(np.uint8)
+            img.alpha_composite(Image.fromarray(a), (int(x), int(y - s.height)))
+
+    def _boulders(self, img, t):
+        """Mid-river rocks: the sheet's rock sprite, half submerged and wet-darkened, with a foam
+        pillow upstream and a white tail downstream (current flows right -> left)."""
+        rock = np.array(tint(sprite("env_rock"), self.p["light"], self.p["light_amt"]))
+        d = ImageDraw.Draw(img, "RGBA")
+        for x, y, keep in self.boulders:
+            r = rock[: int(rock.shape[0] * keep / 10)].copy()
+            r[..., :3] = (r[..., :3] * 0.62 * self.p["expose"]).astype(np.uint8)
+            ri = Image.fromarray(r)
+            img.alpha_composite(ri, (int(x - ri.width / 2), int(y - ri.height)))
+            hw = ri.width / 2
+            for k in range(7):
+                u = (t * 1.4 + k / 7) % 1
+                yy = y - 1 + (k % 3) * 2
+                d.line([x - hw - u * 40, yy, x - hw - u * 40 + 7, yy], fill=(236, 240, 242, int(210 * (1 - u))))
+            d.arc([x + hw - 6, y - 4, x + hw + 4, y + 2], 270, 90, fill=(244, 246, 248, 230))
+            d.line([x - hw, y, x + hw, y], fill=(236, 242, 246, 200))
 
     def _mist_tex(self):
         n = gaussian_filter(self.rng.random((70, self.w * 2)), (5, 20))
@@ -178,52 +236,89 @@ class RiverWorld:
     # ---------- per-frame
     def water(self, t):
         p, w = self.p, self.w
-        depth = BANK_Y - 14 - HORIZON
-        src = np.array(self.back.convert("RGB")).astype(np.float32)[::-1][:depth]   # mirror
+        glassy = self.water_mode == "glassy"
+        depth = self.bank_y - 14 - self.horizon
+        src = np.array(self.back.convert("RGB")).astype(np.float32)[::-1]   # mirror
+        src = np.concatenate([src, np.repeat(src[-1:], max(0, depth - len(src)), 0)])[:depth]
         rows = np.arange(depth)
         out = np.empty((depth, w, 3), np.float32)
         for y in rows:                                                  # ripple displacement grows with distance from horizon
             k = y / depth
-            dx = int(round((2 + 7 * k) * np.sin(y * 0.6 - t * 2.6) + 3 * k * np.sin(y * 0.21 + t * 1.3)))
-            out[y] = np.roll(src[min(y // 1, depth - 1)], dx, axis=0)
-        fade = (0.40 - 0.28 * (rows / depth))[:, None, None]            # broken river reflection, not a mirror lake
+            amp = (0.6 + 1.8 * k) if glassy else (2 + 7 * k)
+            dx = int(round(amp * np.sin(y * 0.6 - t * (1.4 if glassy else 2.6))
+                           + 3 * k * np.sin(y * 0.21 + t * 1.3) * (0.3 if glassy else 1)))
+            out[y] = np.roll(src[y], dx, axis=0)
+        if glassy:                                                      # slow pool: clear, deep reflection
+            fade = (0.62 - 0.36 * (rows / depth))[:, None, None]
+        else:                                                           # broken river reflection
+            fade = (0.40 - 0.28 * (rows / depth))[:, None, None]
         out = out * fade + np.array(p["water"]) * (1 - fade)
         img = Image.fromarray(out.clip(0, 255).astype(np.uint8)).convert("RGBA")
         d = ImageDraw.Draw(img, "RGBA")
         sx = p["sun"][0]
-        for i in range(90):                                             # current streaks + sun glints
+        for i in range(40 if glassy else 90):                           # current streaks + sun glints
             y = (i * 37) % depth
-            x = (i * 53 + t * (10 + i % 7 * 3)) % w
+            x = (i * 53 + t * (10 + i % 7 * 3) * (0.4 if glassy else 1)) % w
             near_sun = abs(x - sx) < 18 + y * 0.25 and p["sun"][2]
             if near_sun and (int(t * 6 + i) % 3):
                 d.line([x, y, x + 2 + i % 3, y], fill=p["sun"][3] + (200,))
             elif i % 3 == 0:
                 d.line([x, y, x + 3 + i % 5, y], fill=tuple(min(255, v + 34) for v in p["water"]) + (90,))
-        # the current seam: a band of fast white riffle lines flowing downstream (right to left)
-        for i in range(60):
-            y = int(depth * 0.45 + (i * 7) % int(depth * 0.22) + 6 * np.sin(i))
-            x = w - ((i * 47 + t * 70) % (w + 30))
-            d.line([x, y, x + 5 + i % 6, y], fill=(232, 238, 240, 140))
+        if not glassy:   # the current seam: fast white riffle lines flowing downstream (right to left)
+            for i in range(60):
+                y = int(depth * 0.45 + (i * 7) % int(depth * 0.22) + 6 * np.sin(i))
+                x = w - ((i * 47 + t * 70) % (w + 30))
+                d.line([x, y, x + 5 + i % 6, y], fill=(232, 238, 240, 140))
         d.line([0, 0, w, 0], fill=tuple(int(v * 0.6) for v in p["pine"][1]) + (255,))   # contact line
         return img
 
     def render(self, t, snow=None):
         img = Image.new("RGBA", (self.w, CH))
         img.alpha_composite(self.back, (0, 0))
-        img.alpha_composite(self.water(t), (0, HORIZON))
+        img.alpha_composite(self.water(t), (0, self.horizon))
         if self.p["mist"]:
             off = int(t * 4) % self.w
             a = np.roll(self.mist, -off, axis=1)[:, : self.w]
             layer = np.zeros(a.shape + (4,), np.uint8)
             layer[..., :3] = tuple(min(255, v + 60) for v in self.p["ridge"][0])
             layer[..., 3] = a.astype(np.uint8)
-            img.alpha_composite(Image.fromarray(layer), (0, HORIZON - 40))
+            img.alpha_composite(Image.fromarray(layer), (0, self.horizon - 40))
         if self.p["rays"]:
             self._rays(img, t)
-        img.alpha_composite(self.bank, (0, BANK_Y - 14))
-        if self.tod == "snow" or snow:
+        if self.boulders:
+            self._boulders(img, t)
+        img.alpha_composite(self.bank, (0, self.bank_y - 14))
+        if self.props:
+            self._dress(img)
+        if self.tod == "snow" or snow or self.weather == "snow":
             self._snow(img, t)
+        if self.weather == "rain":
+            self._rain(img, t)
+        if self.weather == "fog":
+            self._fog(img)
         return img
+
+    def _rain(self, img, t):
+        d = ImageDraw.Draw(img, "RGBA")
+        rng = np.random.default_rng(8)
+        for i in range(180):
+            x0, y0 = rng.uniform(0, self.w), rng.uniform(0, CH)
+            y = (y0 + t * 260) % CH
+            x = (x0 - t * 40 - y * 0.15) % self.w
+            d.line([x, y, x - 1, y + 5], fill=(200, 212, 226, 120))
+        for i in range(24):                                              # rain rings on the water
+            age = (t * 1.7 + i * 0.37) % 1
+            cx = (i * 71) % self.w
+            cy = self.horizon + 8 + (i * 29) % max(8, self.bank_y - 30 - self.horizon)
+            r = 1 + age * 5
+            d.ellipse([cx - r, cy - r / 3, cx + r, cy + r / 3], outline=(220, 228, 236, int(150 * (1 - age))))
+
+    def _fog(self, img):
+        a = np.zeros((CH, self.w, 4), np.uint8)
+        a[..., :3] = tuple(min(255, v + 70) for v in self.p["ridge"][0])
+        prof = np.exp(-((np.arange(CH) - self.horizon) / 60.0) ** 2) * 120
+        a[..., 3] = prof[:, None].astype(np.uint8)
+        img.alpha_composite(Image.fromarray(a))
 
     def _rays(self, img, t):
         layer = Image.new("RGBA", img.size)
@@ -253,9 +348,19 @@ class RiverWorld:
             xx = int(x - cam_x * (parallax - 1))
             img.alpha_composite(s, (xx, CH - s.height + 8))
 
-    def place(self, img, spr, x, t=0, y=BANK_Y, face_left=False):
+    def place(self, img, spr, x, t=0, y=None, face_left=False):
         """Put a character on the bank: dawn/dusk grading, rim light on the sun side, cast shadow."""
-        s = spr.transpose(Image.FLIP_LEFT_RIGHT) if face_left else spr
+        y = self.bank_y if y is None else y
+        s = self.grade(spr.transpose(Image.FLIP_LEFT_RIGHT) if face_left else spr)
+        sun_right = self.p["sun"][0] > self.w / 2
+        # long soft shadow cast away from the sun
+        sh = Image.new("RGBA", (s.width * 2, 10))
+        ImageDraw.Draw(sh).ellipse([0, 2, s.width * 1.6, 8], fill=(0, 0, 0, 80))
+        img.alpha_composite(sh, (int(x - s.width * (0.2 if sun_right else 1.4)), int(y - 6)))
+        img.alpha_composite(s, (int(x - s.width / 2), int(y - s.height)))
+
+    def grade(self, s):
+        """Scene lighting on a sprite: tint, exposure, rim light on the sun side."""
         s = tint(s, self.p["light"], self.p["light_amt"])
         a = np.array(s)
         a[..., :3] = (a[..., :3] * self.p["expose"]).astype(np.uint8)   # match scene exposure
@@ -263,12 +368,36 @@ class RiverWorld:
         sun_right = self.p["sun"][0] > self.w / 2
         edge = alpha & ~np.roll(alpha, -1 if sun_right else 1, axis=1)   # silhouette edge facing the sun
         a[edge, :3] = (a[edge, :3] * 0.4 + np.array(self.p["rim"]) * 0.6).astype(np.uint8)
-        s = Image.fromarray(a)
-        # long soft shadow cast away from the sun
-        sh = Image.new("RGBA", (s.width * 2, 10))
-        ImageDraw.Draw(sh).ellipse([0, 2, s.width * 1.6, 8], fill=(0, 0, 0, 80))
-        img.alpha_composite(sh, (int(x - s.width * (0.2 if sun_right else 1.4)), int(y - 6)))
-        img.alpha_composite(s, (int(x - s.width / 2), int(y - s.height)))
+        return Image.fromarray(a)
+
+    def place_wading(self, img, spr, x, t, waterline, feet_y, face_left=False):
+        """Character standing in the river: legs below `waterline` are seen through the water
+        (darkened, tinted, broken by ripples) and a ring of current wraps around the legs."""
+        s = self.grade(spr.transpose(Image.FLIP_LEFT_RIGHT) if face_left else spr)
+        a = np.array(s)
+        top = int(feet_y - s.height)
+        wl = int(waterline) - top
+        if 0 < wl < a.shape[0]:
+            sub = a[wl:]
+            for r in range(sub.shape[0]):                                  # refraction wobble
+                sub[r] = np.roll(sub[r], int(round(np.sin(t * 6 + r * 0.8) * (1 if r > 2 else 0))), axis=0)
+            sub[..., :3] = (sub[..., :3] * 0.30 + np.array(self.p["water"]) * 0.70).astype(np.uint8)
+            sub[..., 3] = (sub[..., 3] * 0.65).astype(np.uint8)
+            sub[sub.shape[0] * 2 // 3:, 3] = 0                              # feet lost in the depth
+            a[wl:] = sub
+        img.alpha_composite(Image.fromarray(a), (int(x - s.width / 2), top))
+        d = ImageDraw.Draw(img, "RGBA")
+        hw = s.width * 0.32
+        for k in range(3):                                                  # current wrapping the legs
+            ph = (t * 1.6 + k / 3) % 1
+            r = hw + ph * 14
+            d.arc([x - r, waterline - 2 - ph * 2, x + r, waterline + 3 + ph * 2], 0, 180,
+                  fill=(230, 238, 242, int(170 * (1 - ph))))
+        d.line([x - hw, waterline, x + hw, waterline], fill=(236, 242, 246, 200))
+        for k in range(4):                                                  # downstream wake (current flows left)
+            u = ((t * 1.2 + k / 4) % 1)
+            d.line([x - hw - u * 30, waterline + 1 + k, x - hw - u * 30 + 6, waterline + 1 + k],
+                   fill=(230, 238, 242, int(150 * (1 - u))))
 
 
 class Steelhead:
