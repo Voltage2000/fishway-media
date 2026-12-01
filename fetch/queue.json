@@ -1,16 +1,44 @@
 [
   {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3MRbICwBiGAQLIYpWjUA54VHgZp/75dcada0-1e05-4677-b10c-2d2ae6b4a1f2.jpg",
-    "dest": "library/_inbox/higgsfield-75dcada0.jpg",
-    "source_page": "Higgsfield upload (your account)",
-    "licence": "Own asset - identify",
-    "error": "HTTP Error 403: Forbidden"
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/Ziyj8k2F0lS5jxofaFm0/mRbWOb4Jx2xbGETm6BGl/content.mp3?Expires=1796151600&KeyName=assets-cdn-key-1&Signature=y5iGTYJGwDv1ZIKbXMcZSwS9Qyg=",
+    "dest": "library/voices/cal_there_rising_nobody_move.mp3",
+    "source_page": "ElevenLabs flow v25p1jL4KCIQOTkPyXw3",
+    "licence": "Own ElevenLabs Starter plan generation (commercial)",
+    "creator": "FISHWAY (Cal QZ1okeFI43NQd6lXAzQ5 / Brody ynYBwkkizwpjJAinb0br)"
   },
   {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3MRbICwBiGAQLIYpWjUA54VHgZp/0369594e-375b-4182-8d6a-c17c3c802674.jpg",
-    "dest": "library/_inbox/higgsfield-0369594e.jpg",
-    "source_page": "Higgsfield upload (your account)",
-    "licence": "Own asset - identify",
-    "error": "HTTP Error 403: Forbidden"
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/xIOzh2x1xJpVw64WjCCD/grArOBCVygm13RLDHgXC/content.mp3?Expires=1796151600&KeyName=assets-cdn-key-1&Signature=EJqUdmJHhbEI_YwoeoB6c57oHgs=",
+    "dest": "library/voices/brody_good_morning_shout.mp3",
+    "source_page": "ElevenLabs flow v25p1jL4KCIQOTkPyXw3",
+    "licence": "Own ElevenLabs Starter plan generation (commercial)",
+    "creator": "FISHWAY (Cal QZ1okeFI43NQd6lXAzQ5 / Brody ynYBwkkizwpjJAinb0br)"
+  },
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/U7JhZKfs8RYsheJA5nEM/qBRLW6H0ndRGtbbhqQuq/content.mp3?Expires=1796151600&KeyName=assets-cdn-key-1&Signature=qphERzJSzFBrhk3Mic8TVDxCLck=",
+    "dest": "library/voices/brody_too_loud_whisper.mp3",
+    "source_page": "ElevenLabs flow v25p1jL4KCIQOTkPyXw3",
+    "licence": "Own ElevenLabs Starter plan generation (commercial)",
+    "creator": "FISHWAY (Cal QZ1okeFI43NQd6lXAzQ5 / Brody ynYBwkkizwpjJAinb0br)"
+  },
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/e1gtLha69N4Jm6GlHNaK/5JTXQAscQhxtc2U8xx0x/content.mp3?Expires=1796151600&KeyName=assets-cdn-key-1&Signature=T7jI_JMHUPkvECA7-9ICyjvW06U=",
+    "dest": "library/voices/brody_nine_ninety_nine.mp3",
+    "source_page": "ElevenLabs flow v25p1jL4KCIQOTkPyXw3",
+    "licence": "Own ElevenLabs Starter plan generation (commercial)",
+    "creator": "FISHWAY (Cal QZ1okeFI43NQd6lXAzQ5 / Brody ynYBwkkizwpjJAinb0br)"
+  },
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/5b5Wzs3aVkURo1phGlJM/9YUyFfsYbXuFQ8EYjMmA/content.mp3?Expires=1796151600&KeyName=assets-cdn-key-1&Signature=fZ2ztCwFzK8_jggF4FkHlgEP2tE=",
+    "dest": "library/voices/brody_one_thousand.mp3",
+    "source_page": "ElevenLabs flow v25p1jL4KCIQOTkPyXw3",
+    "licence": "Own ElevenLabs Starter plan generation (commercial)",
+    "creator": "FISHWAY (Cal QZ1okeFI43NQd6lXAzQ5 / Brody ynYBwkkizwpjJAinb0br)"
+  },
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/PcD5QVdkDqNQDDWxosPN/9E7cSJYh8pruPYFVea8J/content.mp3?Expires=1796151600&KeyName=assets-cdn-key-1&Signature=DSyx--P8WISYEzTpif9x-szeDMU=",
+    "dest": "library/voices/cal_fish_of_a_thousand_casts.mp3",
+    "source_page": "ElevenLabs flow v25p1jL4KCIQOTkPyXw3",
+    "licence": "Own ElevenLabs Starter plan generation (commercial)",
+    "creator": "FISHWAY (Cal QZ1okeFI43NQd6lXAzQ5 / Brody ynYBwkkizwpjJAinb0br)"
   }
 ]

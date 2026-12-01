@@ -41,25 +41,25 @@ BOXES.update({
     "fx_exclaim": (692, 925, 752, 975), "fx_burst": (762, 925, 818, 975),
     "fx_dots": (884, 925, 940, 975), "fx_splash": (1040, 925, 1100, 975),
     "prop_float": (1282, 652, 1312, 728), "env_tree": (558, 900, 655, 985),
-    "env_rock": (180, 905, 262, 985), "env_log": (480, 925, 560, 985),
+    "env_rock": (180, 915, 262, 985), "env_log": (480, 925, 560, 985),
+    "env_grass": (290, 915, 365, 985), "env_bush": (372, 915, 465, 985),
 })
 
 
-def key_out(cell, thresh=20, fringe=42):
-    im = cell.convert("RGBA")
-    w, h = im.size
-    marker = (255, 0, 255, 255)
-    for x in range(w):
-        for y in (0, h - 1):
-            if im.getpixel((x, y)) != marker:
-                ImageDraw.floodfill(im, (x, y), marker, thresh=thresh)
-    for y in range(h):
-        for x in (0, w - 1):
-            if im.getpixel((x, y)) != marker:
-                ImageDraw.floodfill(im, (x, y), marker, thresh=thresh)
-    a = np.array(im)
-    bg = (a[..., 0] == 255) & (a[..., 1] == 0) & (a[..., 2] == 255)
+def key_out(cell, fringe=42):
+    """Remove the sheet's blue-teal background (and its grid lines) from one cell.
+
+    Background pixels are dark AND blue-tinted (blue clearly above red). The characters'
+    darks - black bag, brown hair, grey trousers - are neutral, so they survive even when
+    they touch the background. Only blue-dark regions connected to the cell edge go.
+    """
+    a = np.array(cell.convert("RGBA"))
     rgb = a[..., :3].astype(int)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    bluish_dark = (b - r > 14) & (np.maximum(np.maximum(r, g), b) < 80)
+    lab, n = ndimage.label(bluish_dark)
+    edge_labels = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+    bg = np.isin(lab, list(edge_labels))
     near_bg = np.abs(rgb - BG).sum(-1) < fringe
     for _ in range(2):                         # peel background-coloured fringe off the edge
         edge = ndimage.binary_dilation(bg) & ~bg
@@ -76,12 +76,34 @@ def key_out(cell, thresh=20, fringe=42):
     return out.crop(out.getbbox()) if out.getbbox() else out
 
 
+def key_out_flood(cell, thresh=20, fringe=42):
+    """Older flood-fill keying - better for scenery/props whose darks are blue-green."""
+    im = cell.convert("RGBA")
+    w, h = im.size
+    marker = (255, 0, 255, 255)
+    for x in range(w):
+        for y in (0, h - 1):
+            if im.getpixel((x, y)) != marker:
+                ImageDraw.floodfill(im, (x, y), marker, thresh=thresh)
+    for y in range(h):
+        for x in (0, w - 1):
+            if im.getpixel((x, y)) != marker:
+                ImageDraw.floodfill(im, (x, y), marker, thresh=thresh)
+    a = np.array(im)
+    bg = (a[..., 0] == 255) & (a[..., 1] == 0) & (a[..., 2] == 255)
+    a[..., 3] = np.where(bg, 0, 255)
+    a[bg, :3] = 0
+    out = Image.fromarray(a)
+    return out.crop(out.getbbox()) if out.getbbox() else out
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     sheet = Image.open(SHEET).convert("RGB")
     sprites = {}
     for name, box in BOXES.items():
-        sprites[name] = key_out(sheet.crop(box))
+        scenery = name.startswith(("env_", "prop_", "fx_"))
+        sprites[name] = (key_out_flood if scenery else key_out)(sheet.crop(box))
         sprites[name].save(os.path.join(OUT, f"{name}.png"))
     # contact sheet on a light background, so leftover dark fringe is obvious
     cols, cell = 8, 200
