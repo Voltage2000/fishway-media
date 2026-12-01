@@ -1,0 +1,22 @@
+# Downloads anything listed in fetch/queue.json into library/ and commits it.
+# Triggered whenever Claude pushes a change to the queue.
+name: fetch-assets
+on:
+  push:
+    paths: ["fetch/queue.json"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/fetch_assets.py
+      - name: Commit downloaded files
+        run: |
+          git config user.name "fishway-asset-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Fetch queued assets"
+          git push
