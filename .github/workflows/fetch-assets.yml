@@ -1,9 +1,9 @@
-# Downloads anything listed in fetch/queue.json into library/ and commits it.
-# Triggered whenever Claude pushes a change to the queue.
+# Downloads queued assets (fetch/queue.json) and searches Wikimedia Commons for
+# freely licensed footage (fetch/commons_queries.json), then commits the files.
 name: fetch-assets
 on:
   push:
-    paths: ["fetch/queue.json", "tools/fetch_assets.py"]
+    paths: ["fetch/**", "tools/**"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,6 +13,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/fetch_assets.py
+      - run: |
+          if [ -s fetch/commons_queries.json ] && [ "$(cat fetch/commons_queries.json)" != "[]" ]; then
+            python3 tools/search_commons.py
+          fi
       - name: Commit downloaded files
         run: |
           git config user.name "fishway-asset-bot"
