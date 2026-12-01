@@ -33,7 +33,7 @@ LIB = os.path.join(HERE, "..", "library")
 NARR = load_voice(os.path.join(LIB, "voices", "narrator_first_crew.mp3"))
 
 # three places, three times of day
-DAWN = RiverWorld(470, "dawn", seed=31, horizon=222, bank_y=400, water="riffle", far="cedars",
+DAWN = RiverWorld(470, "dawn", seed=31, horizon=214, bank_y=444, water="riffle", far="cedars",
                   boulders=[(250, 300, 6), (90, 268, 4), (380, 330, 7)], weather="fog")
 POOL = RiverWorld(420, "dawn", seed=19, horizon=206, bank_y=392, water="glassy", bank="grass", far="cedars",
                   props=[("env_tree", 356, 394, False), ("env_log", 4, 404, False)])
@@ -49,6 +49,8 @@ def headline(img, lines, y, size=24, colour=CREAM, k=1.0, plate=True):
         return
     layer = Image.new("RGBA", img.size)
     d = ImageDraw.Draw(layer, "RGBA")
+    while max(d.textlength(t_, font=font(size)) for t_, _ in lines) > CW - 40 and size > 12:
+        size -= 1                                                # auto-fit inside the 9:16 safe width
     f = font(size)
     yy = y + int((1 - k) * 6)
     for i, (txt, col) in enumerate(lines):
@@ -65,26 +67,26 @@ def headline(img, lines, y, size=24, colour=CREAM, k=1.0, plate=True):
     img.alpha_composite(Image.fromarray(a))
 
 
-def caption(img, text, k=1.0):
+def caption(img, text, k=1.0, y0=88):
     """Narration caption, lower third (readable with the sound off)."""
     if k <= 0:
         return
     d = ImageDraw.Draw(img, "RGBA")
-    f = font(13)
+    f = font(14)
     words, lines, cur = text.split(), [], ""
     for wd in words:
-        if d.textlength((cur + " " + wd).strip(), font=f) > CW - 40:
+        if d.textlength((cur + " " + wd).strip(), font=f) > CW - 50:
             lines.append(cur)
             cur = wd
         else:
             cur = (cur + " " + wd).strip()
     lines.append(cur)
-    y = 410 - len(lines) * 18
+    y = y0                                                       # top area: clear of Instagram's caption/buttons
     for i, ln in enumerate(lines):
         w = d.textlength(ln, font=f)
         x = (CW - w) / 2
-        d.rectangle([x - 6, y + i * 18 - 3, x + w + 6, y + i * 18 + 15], fill=(8, 12, 18, int(185 * k)))
-        d.text((x, y + i * 18), ln, font=f, fill=CREAM + (int(255 * k),))
+        d.rectangle([x - 6, y + i * 19 - 3, x + w + 6, y + i * 19 + 16], fill=(8, 12, 18, int(190 * k)))
+        d.text((x, y + i * 19), ln, font=f, fill=CREAM + (int(255 * k),))
 
 
 def ease(u):
@@ -102,8 +104,8 @@ S1 = Cam(150, 240, 320, 240)
 
 def s1(t, p):
     w = DAWN.render(t)
-    fish_roll(w, 300, 296, (t - 1.1) / 0.9, facing_right=True, water=DAWN.p["water"])
-    ring(w, 300, 298, t - 1.4, 30, 2.0)
+    fish_roll(w, 300, 312, (t - 1.1) / 0.9, facing_right=True, water=DAWN.p["water"])
+    ring(w, 300, 314, t - 1.4, 30, 2.0)
     birds(w, t * 0.7, 420, 190, n=7)
     cx, _ = S1.at(p)
     img = frame_from_world(w, S1, p).convert("RGBA")
@@ -169,7 +171,7 @@ def s4(t, p):                                                    # angler standi
     img = frame_from_world(w, S4, p).convert("RGBA")
     fg(DUSK, img, T, cx)
     headline(img, [("REAL ANGLERS.", CREAM), ("REAL FEEDBACK.", GOLD)], 92, 24, k=ease((t - 0.6) / 0.4))
-    caption(img, "You don't need thousands of followers. Just a passion for fishing.", ease(t / 0.2))
+    caption(img, "You don't need thousands of followers. Just a passion for fishing.", ease(t / 0.2), y0=164)
     if t > 3.6:                                                  # dip toward the end card colour
         bg = Image.new("RGBA", img.size, LOGO_BG + (255,))
         img = Image.blend(img, bg, ease((t - 3.6) / 0.4))
@@ -182,7 +184,7 @@ LOGO_FULL = LOGO_IMG.resize((640, 640), Image.LANCZOS)
 WAVE_COLS = [(64, 112, 138), (92, 140, 160), (120, 132, 76), (150, 160, 96)]   # logo blue + olive
 
 
-def waves(img, t, y0=370):
+def waves(img, t, y0=382):
     """Animated pixel river band in the logo's colours (Bayer-dithered, flowing left)."""
     a = np.array(img).astype(np.float32)
     h = CH - y0
@@ -203,26 +205,26 @@ def waves(img, t, y0=370):
 def s5(t, p):
     small = Image.new("RGBA", (CW, CH), LOGO_BG + (255,))
     small = waves(small, t)
-    headline(small, [("JOIN THE FIRST CREW.", GOLD)], 238, 20, k=ease((t - 0.15) / 0.35), plate=False)
+    headline(small, [("JOIN THE FIRST CREW.", GOLD)], 212, 23, k=ease((t - 0.15) / 0.35), plate=False)
     d = ImageDraw.Draw(small)
-    f = font(17)
+    f = font(20)
     k = ease((t - 0.45) / 0.3)
     lines = [("FOLLOW @FISHWAYGEAR", CREAM), ('COMMENT "CREW"', CREAM)]
     for i, (txt, col) in enumerate(lines):
         w = d.textlength(txt, font=f)
-        y = 282 + i * 28 + int((1 - k) * 6)
+        y = 256 + i * 34 + int((1 - k) * 6)
         if k > 0:
-            d.rectangle([(CW - w) / 2 - 8, y - 4, (CW + w) / 2 + 8, y + 21], outline=col + (int(200 * k),))
+            d.rectangle([(CW - w) / 2 - 8, y - 4, (CW + w) / 2 + 8, y + 25], outline=col + (int(200 * k),))
             d.text(((CW - w) / 2, y), txt, font=f, fill=col + (int(255 * k),))
     k2 = ease((t - 0.7) / 0.3)
-    f2 = font(13)
+    f2 = font(15)
     msg = "WE'LL BE IN TOUCH."
     if k2 > 0:
-        d.text(((CW - d.textlength(msg, font=f2)) / 2, 348), msg, font=f2, fill=(200, 196, 184, int(255 * k2)))
+        d.text(((CW - d.textlength(msg, font=f2)) / 2, 334), msg, font=f2, fill=(200, 196, 184, int(255 * k2)))
     full = small.convert("RGB").resize((CW * UP, CH * UP), Image.NEAREST)
     lk = ease(t / 0.35)
     logo = Image.blend(Image.new("RGB", LOGO_FULL.size, LOGO_BG), LOGO_FULL, lk)
-    full.paste(logo, ((CW * UP - 640) // 2, 260 - int((1 - lk) * 16)))
+    full.paste(logo, ((CW * UP - 640) // 2, 150 - int((1 - lk) * 16)))
     return full
 
 
