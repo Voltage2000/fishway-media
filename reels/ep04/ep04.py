@@ -35,7 +35,7 @@ def plate(name):
 
 
 CHAT_OFF, CHAT_ON, PHONE, WIDE, TITLE = (plate(n) for n in ("chat_off", "chat_on", "phone", "wide", "title"))
-CAL_A = [plate(os.path.basename(f)[:-4]) for f in sorted(glob.glob(os.path.join(P, "cal_a_*.png")))]
+CAL_A = [plate(f"cal_a_{k:02d}") for k in range(2, 18)]                # Cal only (EP03 cuts to Brody at 18)
 CAL_B = [plate(os.path.basename(f)[:-4]) for f in sorted(glob.glob(os.path.join(P, "cal_b_*.png")))]
 
 # ------------------------------------------------------------------ EP03 palette
@@ -75,6 +75,7 @@ SMALL = {
     "A": [".#.", "#.#", "###", "#.#", "#.#"], "C": [".##", "#..", "#..", "#..", ".##"],
     "N": ["#.#", "###", "###", "#.#", "#.#"], "G": [".##", "#..", "#.#", "#.#", ".##"],
     "O": [".#.", "#.#", "#.#", "#.#", ".#."], "M": ["#.#", "###", "###", "#.#", "#.#"],
+    "W": ["#.#", "#.#", "###", "###", "#.#"],
     "1": [".#.", "##.", ".#.", ".#.", "###"], "4": ["#.#", "#.#", "###", "..#", "..#"],
     "7": ["###", "..#", ".#.", ".#.", ".#."], "8": ["###", "#.#", "###", "#.#", "###"],
     ":": [".", "#", ".", "#", "."], ".": [".", ".", ".", ".", "#"], " ": ["...", "...", "...", "...", "..."],
@@ -136,7 +137,7 @@ def ease(u):
     return u * u * (3 - 2 * u)
 
 
-def wrap(s, n=17):
+def wrap(s, n=18):
     words, lines, cur = s.split(), [], ""
     for wd in words:
         if len((cur + " " + wd).strip()) > n:
@@ -249,13 +250,14 @@ def phone(screen_fn, t, shake=0, dark=0.0):
 
 def avatar():
     """Brody's chat avatar from EP03's header (art-grid pixels)."""
-    return CHAT_OFF[3:19, 3:19]
+    return CHAT_OFF[9:45, 9:44]
 
 
 AV = avatar()
+AV_SMALL = AV[::2, ::2]                                           # 2:1 pixel-art reduction for the banner
 
 
-def draw_avatar(c, cx, cy, scale=2):
+def draw_avatar(c, cx, cy, scale=1):
     av = np.repeat(np.repeat(AV, scale, 0), scale, 1)
     h, w = av.shape[:2]
     x0, y0 = int(cx - w / 2), int(cy - h / 2)
@@ -293,9 +295,12 @@ def incoming_screen(c, t):
 def _wide_alone():
     a = WIDE.copy()
     # remove Brody: rebuild x 93..206 from the clean strip left of Cal (mirrored tiles keep the tree rhythm)
-    strip = a[:, 0:38]
-    tile = np.concatenate([strip, strip[:, ::-1], strip, strip[:, ::-1]], axis=1)
-    a[170:336, 93:207] = tile[170:336, 0:114]
+    strip = a[:, 0:26]                                            # left of Cal's cap halo (x>=30)
+    tile = np.concatenate([strip, strip[:, ::-1]] * 3, axis=1)
+    patch = tile[170:336, 0:116]
+    ramp = np.clip((np.arange(116) - 0) / 8.0, 0, 1)[None, :, None]   # soft join beside Cal
+    a[170:336, 92:208] = a[170:336, 92:208] * (1 - ramp) + patch * ramp
+    a[150:170, 92:208] = a[150:170, 92:208] * 0.6 + tile[150:170, 0:116] * 0.4
     # the river: replace the dark lower band with water reflecting the bank, the trees and Cal
     top = 334
     depth = H - top
@@ -402,7 +407,7 @@ def s3(t):                                                        # 9-14 ONLINE
     online = t >= 0.35
     buzz = (1 if int(t * 40) % 2 else -1) if (0.2 < t < 0.75 or 1.3 < t < 1.6 or 2.5 < t < 2.8) else 0
     toast_a = ease((t - 0.35) / 0.2) * (1 - ease((t - 1.2) / 0.4))
-    msgs = []
+    msgs = [("BRODY?", ME, 1.0)]
     if t >= 1.3:
         msgs.append(("I'M OKAY.", THEM, (t - 1.3) / 0.25))
     if t >= 2.5:
@@ -416,7 +421,7 @@ def s3(t):                                                        # 9-14 ONLINE
                 typing, buzz)
 
 
-S3_END_MSGS = [("I'M OKAY.", THEM, 1.0), ("WHERE ARE YOU?", THEM, 1.0)]
+S3_END_MSGS = [("BRODY?", ME, 1.0), ("I'M OKAY.", THEM, 1.0), ("WHERE ARE YOU?", THEM, 1.0)]
 
 
 def s4(t):                                                        # 14-20 the message, the voice, the call
@@ -443,10 +448,8 @@ def s5(t):                                                        # 20-25 DON'T 
     a[:] = BG_BODY
     a[47:] = SCREEN_BG.mean((0, 1))
     c = Canvas(a)
-    c.a[0:47] = CHAT_ON[0:47]                                     # status band from Cal's phone
-    c.rect(0, 0, W, 47, (6, 10, 14), 0.6)
     c.ctext("INCOMING CALL", 92, GREY, 1.0, "s")
-    big_av = np.repeat(np.repeat(AV, 3, 0), 3, 1)                 # close-up: avatar 3x
+    big_av = np.repeat(np.repeat(AV, 2, 0), 2, 1)                 # close-up: avatar 2x
     h_, w_ = big_av.shape[:2]
     pulse = 0.5 + 0.5 * np.sin(t * 7) if t < 1.6 else 0.0
     yy, xx = np.mgrid[0:H, 0:W]
@@ -462,13 +465,14 @@ def s5(t):                                                        # 20-25 DON'T 
     c.rect(134, 315, 150, 317, CREAM)
     if t >= 2.6:                                                  # the banner drops
         k = ease((t - 2.6) / 0.35)
-        y0 = int(-40 + 52 * k)
-        c.rect(8, y0, 208, y0 + 34, (20, 26, 34), 0.97)
-        c.rect(8, y0 + 33, 208, y0 + 34, (44, 69, 95))
-        c.a[y0 + 5:y0 + 21, 14:30] = AV if y0 + 5 >= 0 else c.a[y0 + 5:y0 + 21, 14:30]
-        c.text("BRODY", 36, y0 + 6, GOLD)
-        c.text("NOW", 182, y0 + 7, GREY, 1.0, "s")
-        c.text("DON'T ANSWER.", 36, y0 + 18, CREAM)
+        y0 = int(-48 + 60 * k)
+        c.rect(8, y0, 208, y0 + 42, (20, 26, 34), 0.97)
+        c.rect(8, y0 + 41, 208, y0 + 42, (44, 69, 95))
+        if y0 + 6 >= 0:
+            c.a[y0 + 6:y0 + 6 + AV_SMALL.shape[0], 14:14 + AV_SMALL.shape[1]] = AV_SMALL
+        c.text("BRODY", 38, y0 + 7, GOLD)
+        c.text("NOW", 190, y0 + 8, GREY, 1.0, "s")
+        c.text("DON'T ANSWER.", 38, y0 + 21, CREAM, 1.0, "b")
     a = c.a
     if t < 1.6:
         a = np.roll(a, (1 if int(t * 40) % 2 else -1) if (t % 1.1) < 0.55 else 0, axis=1)
@@ -548,7 +552,7 @@ def river(d, seed):
     return (x + x2) * (0.8 + 0.2 * np.sin(t * 0.7 + seed))
 
 
-def buzz(d=0.45, vol=0.35):
+def buzz(d=0.45, vol=0.13):
     t = np.arange(int(SR * d)) / SR
     x = np.sign(np.sin(2 * np.pi * 150 * t)) * (0.6 + 0.4 * np.sin(2 * np.pi * 23 * t))
     return lowpass(x * vol * np.minimum(1, (d - t) / 0.03), 10)
@@ -598,17 +602,17 @@ def ringtone(d):
 
 def build_audio(brody_voice):
     m = Mix(DUR)
-    amb = river(DUR + 1, 3) * 0.05
+    amb = river(DUR + 1, 3) * 0.2
     m.add(amb, 0, 0.0)
     # S1
     for i in range(6):
         m.add(key_click(i), ST[0] + 1.2 + i * 0.15, 0.1)
     m.add(sent_whoosh(), ST[0] + 2.3)
     # S2
-    m.add(river(1.6, 9) * 0.05, ST[1], -0.2)                      # the river is closer in the wide
+    m.add(river(1.6, 9) * 0.12, ST[1], -0.2)                      # the river is closer in the wide
     m.add(ringback(2.6), ST[1] + 1.65, 0.15)
     rt = ringtone(4.0)
-    m.add(rt[: int(SR * 3.4)], ST[1] + 1.9, -0.75, 0.9)           # off to the left, in the dark
+    m.add(rt[: int(SR * 3.4)], ST[1] + 1.9, -0.75, 0.32)           # off to the left, in the dark
     # S3: the ringing stops dead as the call ends
     m.env(ST[2] - 0.02, ST[2] + 0.02, 1.0, 0.0)
     m.env(ST[2] + 0.02, ST[2] + 0.4, 0.0, 1.0)
@@ -625,16 +629,16 @@ def build_audio(brody_voice):
     m.add(notif(0.16), ST[3])
     m.env(ST[3] + 1.6, ST[3] + 2.0, 1.0, 0.45)                    # world drains away
     v = reverb(lowpass(brody_voice, 3), 1.4, 0.45, 7)
-    m.add(v, ST[3] + 2.0, -0.6, 0.8)
+    m.add(v, ST[3] + 2.0, -0.6, 1.1)
     for k in np.arange(0, 2.4, 1.1):                              # incoming call vibration
-        m.add(buzz(0.55, 0.4), ST[3] + 3.6 + k)
+        m.add(buzz(0.55, 0.15), ST[3] + 3.6 + k)
     # S5: vibration, then nothing, then the banner
     for k in np.arange(0, 1.6, 1.1):
-        m.add(buzz(0.55, 0.4), ST[4] + k)
+        m.add(buzz(0.55, 0.15), ST[4] + k)
     m.env(ST[4] + 1.6, ST[4] + 2.2, 0.45, 0.0)                    # intentional silence
     m.L[int((ST[4] + 2.2) * SR): int((ST[4] + 4.6) * SR)] = 0
     m.R[int((ST[4] + 2.2) * SR): int((ST[4] + 4.6) * SR)] = 0
-    m.add(notif(0.14), ST[4] + 2.6)
+    m.add(notif(0.24), ST[4] + 2.6)
     # S6: low tail under the title
     t = np.arange(int(SR * 3.0)) / SR
     drone = (np.sin(2 * np.pi * 55 * t) + 0.5 * np.sin(2 * np.pi * 82.4 * t)) * np.minimum(1, t / 0.6) * \
@@ -642,7 +646,7 @@ def build_audio(brody_voice):
     m.add(drone.astype(np.float32), ST[5])
     n = int(DUR * SR)
     st = np.stack([m.L[:n], m.R[:n]], 1)
-    st = st / max(1e-6, np.abs(st).max()) * 0.89
+    st = st / max(1e-6, np.abs(st).max()) * 0.80
     return st
 
 
