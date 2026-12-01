@@ -278,10 +278,13 @@ HEADS = heads()
 
 def s_truck(t):                              # 1.4  they reach it, round to the doors, slam, cab light
     a = truck_bg(t)
+    clean = a.copy()
     x = 120 - 190 * t
     if t < 0.75:
         a = R.place(a, R.pose(R.BRODY, **R.gait(t, "run", phase=0.3)), x + 20, TRUCK_GY - GY - 6)
         a = R.place(a, R.pose(R.CAL, **R.gait(t, "run")), x + 10, TRUCK_GY - GY - 6)
+    x0, x1 = max(0, TRUCK_X), min(W, TRUCK_X + R.TRUCK_W)                    # they are behind it:
+    a[TRUCK_GY - 40:TRUCK_GY + 3, x0:x1] = clean[TRUCK_GY - 40:TRUCK_GY + 3, x0:x1]   # hide feet under the chassis
     dome = 0.9 if t > 0.85 else 0.0
     a = R.put_truck(a, TRUCK_X, TRUCK_GY, dome=dome, heads=HEADS)
     a = R.near_trunks(a, 400)
@@ -371,10 +374,10 @@ def s_road(t):                               # 1.9  behind it: the truck's tail 
     u = ease(t / 1.9)
     w = 150 * (1 - u) + 22 * u
     bottom = 330 * (1 - u) + 196 * u
-    a = R.truck_rear(a, 108, bottom, w, brake=0.6 + 0.4 * (np.sin(t * 9) > 0.6))
-    for k in range(6):                                       # the centre line under it
+    for k in range(6):                                       # the centre line, painted on the road first
         y0 = 172 + ((k / 6) ** 2) * 210
         a[int(y0):int(y0 + 1 + k), 106:110] = np.array([120, 112, 84])
+    a = R.truck_rear(a, 108, bottom, w, brake=0.6 + 0.4 * (np.sin(t * 9) > 0.6))
     # it stands in the road, motionless, black against the red light
     a = R.place(a, R.silhouette(fake_pose(-14)), 62, 46)
     fog = np.clip(1 - np.abs(yy - 300) / 60.0, 0, 1)[..., None] * 0.25
@@ -443,10 +446,11 @@ def s_black(t):
 def s_end(t):                                # 3.2
     c = Canvas(E.TITLE)
     c.rect(14, 180, 202, 250, E.TITLE[300, 100])
-    k1, k2 = ease((t - 0.3) / 0.5), ease((t - 1.0) / 0.5)
-    c.ctext("THE END.", 190, (214, 210, 202), k1, "b")
-    c.ctext("FOLLOW FOR MORE STORIES", 216, (179, 182, 181), k2)
-    c.ctext("FROM THE WATER.", 228, (179, 182, 181), k2)
+    k1, k2, k3 = ease((t - 0.3) / 0.5), ease((t - 1.1) / 0.35), ease((t - 1.7) / 0.5)
+    c.ctext("THE END.", 186, (214, 210, 202), k1, "b")
+    c.ctext("...OR IS IT?", 200, (196, 60, 52), k2)              # After Dark red
+    c.ctext("FOLLOW FOR MORE STORIES", 220, (179, 182, 181), k3)
+    c.ctext("FROM THE WATER.", 232, (179, 182, 181), k3)
     a = c.a
     if t < 0.4:
         a = E.fade(a, 1 - t / 0.4)

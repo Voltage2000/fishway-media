@@ -478,6 +478,8 @@ def _draw_trunks(a, trunks, dx, par, gy, dark, rim, span=900):
             if xb < 0 or xa >= W:
                 continue
             xa2, xb2 = max(0, xa), min(W, xb)
+            if xb2 - xa2 < 5:                                  # no thin slivers at the frame edge
+                continue
             seg = np.array(dark, np.float32) * tr["tone"]
             row = out[y, xa2:xb2]
             row[:] = seg
