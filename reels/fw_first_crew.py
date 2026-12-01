@@ -234,9 +234,15 @@ def s2(t, p):                                                    # an angler sta
     T = 3 + t
     w = DAWN.render(T)
     d = ImageDraw.Draw(w, "RGBA")
-    pt = tuple(int(v * 0.55) for v in DAWN.p["bank"])
-    d.polygon([(40, 338), (110, 326), (200, 328), (250, 340), (60, 344)], fill=pt + (255,))   # gravel point
-    d.line([(112, 327), (198, 329)], fill=(255, 200, 150, 150))
+    d.polygon([(40, 338), (110, 326), (200, 328), (250, 340), (60, 344)], fill=(62, 54, 58, 255))   # gravel point
+    rng = np.random.default_rng(4)
+    for _ in range(140):                                         # stones, lit on top by the low sun
+        x_, y_ = rng.uniform(60, 236), rng.uniform(328, 342)
+        c_ = int(rng.uniform(70, 110))
+        d.point((x_, y_), fill=(c_ + 20, c_ + 6, c_, 255))
+        d.point((x_, y_ - 1), fill=(min(255, c_ + 90), c_ + 60, c_ + 30, 200))
+    d.line([(110, 326), (200, 328)], fill=(255, 210, 160, 200))
+    d.line([(200, 328), (250, 340)], fill=(255, 190, 140, 120))
     hxy = angler(w, "cal_idle", 150, 330, None, t=T, sun_left=False, rim=(255, 196, 140))
     rod(w, hxy, 72 + np.sin(T * 0.9) * 1.5, 50, 1, rim=(255, 200, 150))
     a_ = np.array(silhouette("cal_idle", True, (12, 14, 24), (255, 196, 140), False, False))   # his reflection
