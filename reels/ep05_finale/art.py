@@ -449,3 +449,122 @@ def mirror_neck(sp, neck):
 CAL_R, BRODY_R = flip(CAL), flip(BRODY)
 
 FEW = A._blades(21, 5, sides=False)
+
+
+# ================================================================== revision: depth, light, escape
+def _trunks(seed=17, n=14, span=900):
+    rng = np.random.default_rng(seed)
+    lo, hi = (10, 24) if n > 6 else (20, 36)
+    return [dict(x=rng.uniform(0, span), w=int(rng.integers(lo, hi)), lean=rng.uniform(-0.04, 0.04),
+                 tone=rng.uniform(0.6, 1.0)) for _ in range(n)]
+
+
+TRUNKS_MID = _trunks(17, 11)
+TRUNKS_NEAR = _trunks(29, 4)
+_BAY = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
+
+
+def _draw_trunks(a, trunks, dx, par, gy, dark, rim, span=900):
+    yy = np.arange(H)
+    out = a
+    for tr in trunks:
+        x0 = (tr["x"] + dx * par) % span - 60
+        if x0 > W + 20 or x0 < -40:
+            continue
+        for y in range(0, gy):
+            cx = x0 + tr["lean"] * (gy - y)
+            flare = 1.0 + 0.5 * max(0.0, (y - (gy - 30)) / 30.0)            # roots spread at the base
+            xa, xb = int(round(cx - tr["w"] * (flare - 1) / 2)), int(round(cx + tr["w"] * (flare + 1) / 2))
+            if xb < 0 or xa >= W:
+                continue
+            xa2, xb2 = max(0, xa), min(W, xb)
+            seg = np.array(dark, np.float32) * tr["tone"]
+            row = out[y, xa2:xb2]
+            row[:] = seg
+            for x in range(xa2, xb2):                          # bark dither
+                if _BAY[y % 4, x % 4] < 0.25 and (x - xa) > 1:
+                    out[y, x] = seg * 0.7
+            if 0 <= xb - 1 < W:                                # moon rim on the right edge
+                out[y, xb - 1] = np.array(rim, np.float32) * (0.6 + 0.4 * (y / gy))
+    return out
+
+
+def deep_forest(dx=0.0, gy=322, mist=1.0, t=0.0):
+    """EP03's forest with depth: far trees in mist, moon shafts, mid and near trunks with rim light
+    (each layer at its own parallax), and ground fog. Same palette, same pixel grid."""
+    far = forest(dx * 0.35, 0.62)
+    yy = np.arange(H)[:, None, None]
+    haze = np.clip(1 - np.abs(yy - 230) / 120.0, 0, 1) * 0.55 * mist
+    a = far * (1 - haze) + np.array([30, 42, 58]) * haze
+    # moon shafts falling from the upper right
+    Y, X = np.mgrid[0:H, 0:W]
+    shaft = np.zeros((H, W))
+    for k, (x0, wd) in enumerate(((150, 16), (100, 9), (40, 12))):
+        d = np.abs((X - x0 - (dx * 0.35) % 60 * 0) + (Y * 0.42) - 60)
+        shaft += np.clip(1 - d / wd, 0, 1) * (0.10 + 0.04 * k) * np.clip(1 - Y / 330.0, 0, 1)
+    a = a + shaft[..., None] * np.array([70, 90, 120])
+    a = _draw_trunks(a, TRUNKS_MID, dx, 0.7, gy - 10, (14, 18, 24), (52, 66, 86))
+    a = ground(a, gy, col=(20, 24, 28), dx=dx)
+    # ground fog drifting
+    fog = np.clip(1 - np.abs(yy - (gy - 6)) / 26.0, 0, 1)[..., 0]
+    wav = 0.6 + 0.4 * np.sin(X * 0.05 + t * 0.8 + dx * 0.02) * np.sin(X * 0.013 - t * 0.5)
+    f = (fog * wav * 0.35 * mist)[..., None]
+    a = a * (1 - f) + np.array([60, 74, 92]) * f
+    return a
+
+
+def near_trunks(a, dx, gy=322):
+    return _draw_trunks(a, TRUNKS_NEAR, dx, 1.6, H, (5, 6, 9), (34, 44, 58))
+
+
+# ------------------------------------------------------------------ the truck from behind
+def truck_rear(a, cx, bottom, w, brake=1.0, heads=True):
+    """The pickup seen from behind, drawn at any size directly on the grid (no resampling)."""
+    out = a.copy()
+    w = max(6, int(round(w)))
+    h = int(round(w * 0.62))
+    x0, y0 = int(round(cx - w / 2)), int(round(bottom - h))
+    body = np.array([30, 48, 42], np.float32)
+
+    def rect(xa, ya, xb, yb, col):
+        xa, xb = max(0, int(xa)), min(W, int(xb))
+        ya, yb = max(0, int(ya)), min(H, int(yb))
+        if xb > xa and yb > ya:
+            out[ya:yb, xa:xb] = col
+
+    # glow from the tail lights onto the road first
+    Y, X = np.mgrid[0:H, 0:W]
+    for lx in (x0 + w * 0.06, x0 + w * 0.94):
+        d = np.sqrt(((X - lx) / (w * 0.9 + 6)) ** 2 + ((Y - (y0 + h * 0.5)) / (w * 0.6 + 6)) ** 2)
+        g = np.clip(1 - d, 0, 1)[..., None] * 0.9 * brake
+        out = out * (1 + g * 0.5) + g * np.array([90, 6, 6])
+    cab_top = y0
+    rect(x0 + w * 0.16, cab_top, x0 + w * 0.84, y0 + h * 0.42, body * 0.9)          # cab
+    rect(x0 + w * 0.22, cab_top + h * 0.06, x0 + w * 0.78, y0 + h * 0.36, (16, 20, 24))  # rear window
+    if heads and w > 30:
+        for hx in (0.36, 0.64):                                                  # two heads inside
+            r = w * 0.08
+            hcx, hcy = x0 + w * hx, y0 + h * 0.33
+            m = ((X - hcx) / r) ** 2 + ((Y - hcy) / (r * 1.1)) ** 2 < 1
+            m &= Y < y0 + h * 0.36
+            out[m] = np.array([6, 6, 8])
+    rect(x0, y0 + h * 0.40, x0 + w, y0 + h * 0.80, body)                           # tailgate + bed sides
+    rect(x0, y0 + h * 0.40, x0 + w, y0 + h * 0.43, body * 1.7)
+    rect(x0 + w * 0.3, y0 + h * 0.55, x0 + w * 0.7, y0 + h * 0.6, body * 0.6)
+    rect(x0 - 1, y0 + h * 0.80, x0 + w + 1, y0 + h * 0.88, (70, 74, 78))           # bumper
+    rect(x0 + w * 0.04, y0 + h * 0.86, x0 + w * 0.24, bottom, (6, 7, 8))            # tyres
+    rect(x0 + w * 0.76, y0 + h * 0.86, x0 + w * 0.96, bottom, (6, 7, 8))
+    lc = np.array([255, 70, 56]) * (0.55 + 0.45 * brake)
+    rect(x0, y0 + h * 0.44, x0 + max(2, w * 0.09), y0 + h * 0.72, lc)              # tail lights
+    rect(x0 + w - max(2, w * 0.09), y0 + h * 0.44, x0 + w, y0 + h * 0.72, lc)
+    return out
+
+
+def silhouette(posed, rim=(150, 20, 20), side=-1):
+    """A posed sprite as a black shape with a red rim (back-lit by the tail lights)."""
+    rgb, m, ox, oy = posed
+    s = np.zeros_like(rgb) + np.array([3, 2, 3])
+    edge = m & ~np.roll(m, side, 1)
+    top = m & ~np.roll(m, 1, 0)
+    s[edge | top] = rim
+    return s, m, ox, oy

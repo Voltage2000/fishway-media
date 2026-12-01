@@ -43,76 +43,74 @@ def subtitle(c, line, k, name=None):
 
 def look(a, k=1.0):
     """Night look for the wide shots: readable, still night."""
-    a = R.moon(a, 120, 40, 0.5)
-    a = a * 1.08 + 3
+    a = R.moon(a, 150, 30, 0.45)
+    a = a * 1.06 + 2
     return A.vignette(a, 0.5)
 
 
-def bank(dx):
-    return R.ground(R.forest(dx, 0.98), GY, dx=dx)
+def bank(dx, t=0.0):
+    return R.deep_forest(dx, GY, 1.0, t)
 
 
 # ------------------------------------------------------------------ 1-2 the fallen tree
 LOG_WORLD = -60                              # world x of the log's left end
 
 
-def s_walk(t):                               # 3.4
-    stop = 2.6
-    v = 34.0                                 # art px / s
-    travel = v * min(t, stop) - v * 0.5 * max(0, min(t, stop + 0.3) - stop) ** 2 / 0.3 * 0.0
-    dx = -travel                             # camera follows Cal left: world slides right
-    a = bank(dx)
+def s_walk(t):                               # 2.6
+    v = 34.0
+    dx = -v * min(t, 2.2)                    # camera follows Cal left; he stops at 2.2 s
+    a = bank(dx, t)
     a = R.put_log(a, int(LOG_WORLD - dx), GY + 2)
-    g = R.gait(t, "walk") if t < stop else R.gait(0, "stand")
+    g = R.gait(t, "walk") if t < 2.2 else R.gait(0, "stand")
     a = R.place(a, R.pose(R.CAL, **g), 52, 0)
     a = R.shadow(a, 68 + 52, GY, 30)
-    a = A.reeds(a, t, A.BANK, dx=-dx * 1.8 + 40, sway=0.4, wrap=True)
+    a = R.near_trunks(a, dx)
     return look(a)
 
 
-STOP_DX = -34.0 * 2.6
+STOP_DX = -34.0 * 2.2
 
 
-def s_grab(t):                               # 1.6
-    a = bank(STOP_DX)
-    rise = ease((t - 0.1) / 0.28)
-    reach = ease((t - 0.42) / 0.12)
+def s_grab(t):                               # 1.4
+    a = bank(STOP_DX, 2.6 + t)
+    rise = ease((t - 0.05) / 0.25)
+    reach = ease((t - 0.32) / 0.1)
     by = int(round((1 - rise) * 92))
     bx = 20 - int(round(reach * 9))
     a = R.place(a, R.pose(R.BRODY), bx, by, clip_y=GY - 8)      # behind the tree
     a = R.put_log(a, int(LOG_WORLD - STOP_DX), GY + 2)
     a = R.headlamp(a, 128 + bx, 210 + by, 0.55 * rise)
-    jolt = 2 if 0.54 < t < 0.62 else 0
-    sp = R.CAL_R if t >= 0.75 else R.CAL                       # he spins round to see who it is
-    pull = int(round(ease((t - 0.8) / 0.3) * 3))
+    jolt = 2 if 0.42 < t < 0.5 else 0
+    sp = R.CAL_R if t >= 0.6 else R.CAL                        # he spins round to see who it is
+    pull = int(round(ease((t - 0.65) / 0.3) * 3))
     a = R.place(a, R.pose(sp), 52 + pull, -jolt)
     a = R.shadow(a, 68 + 52, GY, 30)
-    if 0.54 <= t:                                               # Brody's hand on his shoulder, on top
-        hand = R.pose(R.BRODY)
-        rgb, m, ox, oy = hand
-        hm = m.copy()
+    if 0.42 <= t:                                               # Brody's hand on his shoulder, on top
+        rgb, m, ox, oy = R.pose(R.BRODY)
         yy, xx = np.mgrid[0:m.shape[0], 0:m.shape[1]]
-        hm &= (xx + ox < 116) & (yy + oy > 244) & (yy + oy < 266)
+        hm = m & (xx + ox < 116) & (yy + oy > 244) & (yy + oy < 266)
         a = R.place(a, (rgb, hm, ox, oy), bx, by)
+    a = R.near_trunks(a, STOP_DX)
+    if 0.42 < t < 0.47:
+        a = np.roll(a, 2, 1)
     return look(a)
 
 
 # ------------------------------------------------------------------ 3 the line
-def s_line(t):                               # 2.4
+def s_line(t):                               # 2.0  slow drift in, no dead hold
     a = E.seq(A.BRODY, t * 0.5)
     sh = int(np.sign(np.sin(t * 41))) if int(t * 14) % 3 == 0 else 0
-    a = E.pan(a, sh)
-    a = A.night(a, 0.8, (4, 7, 12))
+    a = E.pan(a, sh - int(t * 3))
+    a = A.night(a, 0.82, (4, 7, 12))
     a = R.headlamp(a, 150, 60, 0.35, 120)
     a = A.vignette(a, 0.6)
     c = Canvas(a)
-    k = A.sub_k(t, 0.2, 2.25)
+    k = A.sub_k(t, 0.1, 1.9)
     if k > 0:
         subtitle(c, "WE NEED TO LEAVE. NOW.", k, "BRODY")
     return c.a
 
 
-# ------------------------------------------------------------------ 4-5 it comes out of the dark
 FAKE_NECK = R.CAL_NECK
 
 
@@ -135,77 +133,130 @@ def far_fake(a, cx, foot, k=2, alpha=1.0, head=-14):
     return out
 
 
-def s_emerge(t):                             # 1.6
-    F = -46                                                    # camera a step to the right
-    a = bank(STOP_DX + 46)
-    k = ease((t - 0.1) / 0.9)
-    a = far_fake(a, 186, 294, 2, alpha=k)                      # far back at the treeline, right
-    a = R.put_log(a, int(LOG_WORLD - STOP_DX) + F, GY + 2)
-    turn = t > 0.85
-    a = R.place(a, R.pose(R.BRODY_R if turn else R.BRODY), 6 + F, 0)
-    a = R.headlamp(a, 128 + 6 + F, 210, 0.5)
-    a = R.place(a, R.pose(R.CAL_R), 52 - 28 + F, 0)            # Cal beside him, both now facing it
-    a = R.shadow(a, 68 + 24 + F, GY, 30)
+def s_emerge(t):                             # 1.3
+    Fx = -46
+    a = bank(STOP_DX + 46, 6.0 + t)
+    k = ease((t - 0.05) / 0.8)
+    a = far_fake(a, 186, 294, 2, alpha=k)                      # far back in the mist, right
+    a = R.put_log(a, int(LOG_WORLD - STOP_DX) + Fx, GY + 2)
+    turn = t > 0.6
+    a = R.place(a, R.pose(R.BRODY_R if turn else R.BRODY), 6 + Fx, 0)
+    a = R.headlamp(a, 128 + 6 + Fx, 210, 0.5)
+    a = R.place(a, R.pose(R.CAL_R), 52 - 28 + Fx, 0)
+    a = R.near_trunks(a, STOP_DX + 46)
     return look(a)
 
 
-def s_smile(t):                              # 1.2
-    fr = A.FAKE[min(len(A.FAKE) - 1, 8 + int(t * 3))]
-    a = A.close_grade(fr, 1.0, t)
-    a = A.tilt(a, -8 - 4 * ease(t / 1.2))
-    a = a * (0.35 + 0.65 * ease(t / 0.5))
+def fake_close(fr, t, ang=0.0, slip=0.0, reeds=True, seed=0, light=1.0):
+    """EP03's own impostor close-up frames, cold-lit from below, partly behind the reeds."""
+    a = A.close_grade(fr, 1.0, t) * light
+    a = A.tilt(a, ang)
+    if slip:
+        a = A.slip(a, t, slip, seed)
+    if reeds:
+        a = A.reeds(a, t, A.SIDE, dx=-4, sway=0.4)
     return A.vignette(a, 0.55)
 
 
-# ------------------------------------------------------------------ 6 the chase
-def s_turnrun(t):                            # 0.8 they turn and break into a run, out of frame left
-    F = -46
-    a = bank(STOP_DX + 46)
-    a = far_fake(a, 186, 294, 2, head=10 if t > 0.4 else -14)  # its head snaps as they run
-    a = R.put_log(a, int(LOG_WORLD - STOP_DX) + F, GY + 2)
-    run = max(0.0, t - 0.15)
-    x = -150 * run ** 1.3
-    a = R.place(a, R.pose(R.BRODY, **R.gait(run, "run", phase=0.3)), 6 + F + x * 0.95, 0)
-    a = R.headlamp(a, 128 + 6 + F + x, 210, 0.5)
-    a = R.place(a, R.pose(R.CAL, **R.gait(run, "run")), 24 + F + x, 0)
+def s_smile(t):                              # 1.0  the established smile, slowly turning wrong
+    fr = A.FAKE[min(len(A.FAKE) - 1, 8 + int(t * 3))]
+    a = fake_close(fr, t, -6 - 10 * ease(t / 1.0), reeds=False)
+    return a * (0.35 + 0.65 * ease(t / 0.35))
+
+
+def s_turnrun(t):                            # 0.6
+    Fx = -46
+    a = bank(STOP_DX + 46, 7.3 + t)
+    a = far_fake(a, 186, 294, 2, head=12)
+    a = R.put_log(a, int(LOG_WORLD - STOP_DX) + Fx, GY + 2)
+    run = max(0.0, t - 0.08)
+    x = -190 * run ** 1.2
+    a = R.place(a, R.pose(R.BRODY, **R.gait(run, "run", phase=0.3)), 6 + Fx + x * 0.95, 0)
+    a = R.headlamp(a, 128 + 6 + Fx + x, 210, 0.5)
+    a = R.place(a, R.pose(R.CAL, **R.gait(run, "run")), 24 + Fx + x, 0)
+    a = R.near_trunks(a, STOP_DX + 46)
     return look(a)
 
 
-# Fake Cal's moves in the chase (world x relative to the runners' start, head angle).
-# It stands perfectly still - then it is somewhere closer. Never a run cycle.
-JUMPS = [(0.0, 190, -14), (0.75, 150, 22), (1.35, 118, -30), (1.9, 96, 8), (2.45, 80, -24), (3.0, 70, 30)]
-
-
-def s_chase(t):                              # 4.0
-    v = 70.0
-    dx = -v * t                              # camera tracks the runners left
-    a = bank(dx)
-    # Fake Cal: fixed in the world between jumps (so it falls back as we run), then much closer
-    j = max(i for i, (tj, _, _) in enumerate(JUMPS) if t >= tj)
-    tj, fx, head = JUMPS[j]
-    sx = fx + (dx - (-v * tj)) * -1.0 * -1.0
-    sx = fx - (dx + v * tj) * -1.0
-    sx = fx + v * (t - tj)                   # world-still while the camera moves away from it
-    glitch = (t - tj) < 0.05 and j > 0
-    fp = fake_pose(head, legs=(28, -40) if j % 2 else (-35, 22), lean=-12 if j % 2 else 10)
-    if sx < W + 40:
-        a = R.place(a, fp, sx - 40, 0)
-        if glitch:
-            a = A.slip(a, t, 0.8, j)
+# ------------------------------------------------------------------ 6 the pursuit: cuts, not a side-scroller
+def run_wide(t, extra=None, fake=None):
+    v = 80.0
+    dx = -v * t - 300
+    a = bank(dx, t)
+    if extra:
+        a = extra(a, dx)
+    if fake is not None:
+        sx, head = fake
+        a = R.place(a, fake_pose(head, legs=(30, -40), lean=-12), sx, 0)
     a = R.place(a, R.pose(R.BRODY, **R.gait(t, "run", phase=0.3)), -54, 0)
     a = R.headlamp(a, 128 - 54, 210, 0.45)
-    a = R.place(a, R.pose(R.CAL, **R.gait(t, "run")), -30, 0)   # Cal a stride ahead, nearer the camera
-    a = A.reeds(a, t, R.FEW, dx=-dx * 2.2, sway=0.2, wrap=True)
+    a = R.place(a, R.pose(R.CAL, **R.gait(t, "run")), -30, 0)
+    a = R.near_trunks(a, dx)
     return look(a)
+
+
+def run_medium(frame, t, seed):
+    """A running medium shot: stride bob, a lean, branches whipping past the lens."""
+    p = t * 3.4 * 2 * np.pi
+    a = np.roll(frame, int(round(abs(np.sin(p)) * -4 + 2)), 0)
+    a = A.tilt(a, 2.5 * np.sin(p * 0.5), pivot=(108, 380), top=384)
+    a = A.night(a, 0.8, (4, 7, 12))
+    a = A.reeds(a, t, A.WHIP, dx=-t * 900 - seed * 50, sway=0.1, wrap=True)
+    a = R.near_trunks(a, -t * 500 - seed * 90)
+    a = (a + np.roll(a, 4, 1)) / 2
+    return A.vignette(a, 0.7)
+
+
+CHASE = [(0.50, "wideA"), (0.32, "f1"), (0.48, "brody"), (0.40, "over"), (0.40, "cal"), (0.28, "f2"),
+         (0.57, "wideB"), (0.20, "f3"), (0.75, "wideC")]
+CHASE_T = np.cumsum([0] + [d for d, _ in CHASE])
+
+
+def s_chase(t):                              # 3.9
+    i = int(np.searchsorted(CHASE_T, t, side="right") - 1)
+    i = min(i, len(CHASE) - 1)
+    tt = t - CHASE_T[i]
+    kind = CHASE[i][1]
+    J = A.JAW
+    if kind == "wideA":
+        return run_wide(t)
+    if kind == "f1":                                           # behind them, perfectly still
+        return fake_close(J[1], tt, -8, 0.9 if tt < 0.05 else 0.0, seed=1)
+    if kind == "brody":
+        return run_medium(E.seq(A.BRODY, tt), tt, 1)
+    if kind == "over":                                         # it stands in the mist; they flee
+        v = 80.0
+        dx = -v * 1.3 - 300
+        a = bank(dx, t)
+        a = R.place(a, fake_pose(-22), 96, 0)
+        a = R.place(a, R.pose(R.BRODY, **R.gait(t, "run", phase=0.3)), -100 - 160 * tt, 0)
+        a = R.place(a, R.pose(R.CAL, **R.gait(t, "run")), -90 - 170 * tt, 0)
+        a = R.near_trunks(a, dx)
+        return look(a)
+    if kind == "cal":                                          # Cal looks back over his shoulder
+        return run_medium(A.CAL_B[6][:, ::-1], tt, 2)
+    if kind == "f2":
+        return fake_close(J[6], tt, 14, 0.7, seed=2)
+    if kind == "wideB":                                        # frozen... then much closer
+        sx = 120 if tt < 0.28 else 70
+        a = run_wide(t, fake=(sx, -26 if tt < 0.28 else 18))
+        if 0.28 <= tt < 0.32:
+            a = A.slip(a, tt, 1.0, 5)
+        return a
+    if kind == "f3":                                           # right behind them
+        return fake_close(J[11], tt, -18, 0.8, reeds=False, seed=3, light=1.15)
+    # wideC: the truck ahead, coming into view at the trail's end
+    def truck_in(a, dx):                                     # parked ahead of them, world-fixed
+        return R.put_truck(a, -842 - dx, GY + 8)
+    return run_wide(t, extra=truck_in)
 
 
 # ------------------------------------------------------------------ 7-9 the truck
 TRUCK_X, TRUCK_GY = -72, 330
 
 
-def truck_bg():
-    a = R.ground(R.forest(400, 0.95), TRUCK_GY, col=(26, 28, 30))
-    return a
+def truck_bg(t=0.0):
+    return R.deep_forest(400, TRUCK_GY, 1.1, t)
 
 
 def heads():
@@ -225,16 +276,17 @@ def heads():
 HEADS = heads()
 
 
-def s_truck(t):                              # 1.7  they reach it, round to the doors, slam, cab light
-    a = truck_bg()
-    # runners enter from the right, run left behind the truck (it is nearer the camera than they are)
-    x = 150 - 170 * t
-    if t < 0.95:
+def s_truck(t):                              # 1.4  they reach it, round to the doors, slam, cab light
+    a = truck_bg(t)
+    x = 120 - 190 * t
+    if t < 0.75:
         a = R.place(a, R.pose(R.BRODY, **R.gait(t, "run", phase=0.3)), x + 20, TRUCK_GY - GY - 6)
-        a = R.place(a, R.pose(R.CAL, **R.gait(t, "run")), x - 30 + 40, TRUCK_GY - GY - 6)
-    dome = 0.9 if t > 1.05 else 0.0
+        a = R.place(a, R.pose(R.CAL, **R.gait(t, "run")), x + 10, TRUCK_GY - GY - 6)
+    dome = 0.9 if t > 0.85 else 0.0
     a = R.put_truck(a, TRUCK_X, TRUCK_GY, dome=dome, heads=HEADS)
-    return look(a)
+    a = R.near_trunks(a, 400)
+    shake = 2 if (0.8 < t < 0.85 or 1.0 < t < 1.05) else 0                   # door slams
+    return look(np.roll(a, shake, 0))
 
 
 def s_lock(t):                               # 0.5  inside the cab: the door lock goes down
@@ -272,55 +324,88 @@ def s_lock(t):                               # 0.5  inside the cab: the door loc
     return c.a
 
 
-def s_drive(t):                              # 2.2  engine, lights; it steps into the road; they go
-    a = truck_bg()
-    go = max(0.0, t - 0.8)
-    tx = TRUCK_X - 60 * go ** 2.0 * 2.2
-    # Fake Cal arrives in jerks and then stays exactly where it stops
-    steps = [(0.35, 200, 20), (0.75, 168, -26), (1.15, 140, -10)]
-    fx, head = None, -14
-    for (ts, xs, hd) in steps:
-        if t >= ts:
-            fx, head = xs, hd
-    if fx is not None:
-        a = R.place(a, fake_pose(head), fx - 68 + 0, TRUCK_GY - GY - 6)
-    a = R.put_truck(a, tx, TRUCK_GY, t_wheel=go * go * 9, lights=t > 0.25, brake=0.25 < t < 0.8)
-    return look(a)
+def s_drive(t):                              # 1.1  ignition: headlights blast into the fog; it lurches off
+    a = truck_bg(t)
+    go = max(0.0, t - 0.45)
+    tx = TRUCK_X - 150 * go ** 1.8
+    on = t > 0.15
+    a = R.put_truck(a, tx, TRUCK_GY, t_wheel=go * go * 12, lights=on, brake=0.15 < t < 0.45)
+    if on:                                                   # headlight beams lit up in the fog
+        Y, X = np.mgrid[0:H, 0:W]
+        by = TRUCK_GY - R.TRUCK_H + 55
+        bx = tx + 4
+        dxp = bx - X
+        cone = (dxp > -10) & (np.abs(Y - by - dxp * 0.1) < 4 + np.maximum(dxp, 0) * 0.3)
+        g = (np.clip(1 - np.maximum(dxp, 0) / 260.0, 0, 1) * cone * 0.5)[..., None]
+        a = a * (1 + g) + g * np.array([70, 70, 60])
+    a = R.near_trunks(a, 400)
+    shake = int(np.sign(np.sin(t * 70))) if 0.15 < t < 0.5 else 0
+    return look(np.roll(a, shake, 0))
 
 
-# ------------------------------------------------------------------ 10-11 don't look back
-def s_brody_back(t):                         # 1.4
-    a = E.seq(A.BRODY, t * 0.5)[:, ::-1]                              # he turns to the back window
+# ------------------------------------------------------------------ 10-14 don't look back
+def s_brody_back(t):                         # 0.8
+    a = E.seq(A.BRODY, t * 0.5)[:, ::-1]
     sh = int(np.sign(np.sin(t * 30))) if int(t * 10) % 2 else 0
     a = np.roll(a, sh, 0)
     a = A.night(a, 0.7, (6, 4, 6))
     yy = np.arange(H)[:, None, None] / H
     red = np.clip((yy - 0.35) / 0.65, 0, 1)
-    a = a * (0.75 + 0.25 * red) + np.array([60, 6, 8]) * red * 0.45         # tail-light red from behind
-    a[:, :18] *= 0.15                                                   # B-pillar of the cab
+    a = a * (0.75 + 0.25 * red) + np.array([60, 6, 8]) * red * 0.45
+    a[:, :18] *= 0.15
     a[:, 18:20] = a[:, 18:20] * 0.5 + np.array([40, 30, 28]) * 0.5
     return A.vignette(a, 0.75)
 
 
-SIZES = [(0.0, 1, 248), (1.2, 2, 206), (2.4, 3, 190)]
-
-
-def s_rear(t):                               # 3.6  through the rear window
-    a = np.zeros((H, W, 3), np.float32)
+def road_view(base_dx=900, vy=170):
+    a = R.forest(base_dx, 0.45)
     yy, xx = np.mgrid[0:H, 0:W]
-    vy = 150
-    view = R.forest(900, 0.5)
-    a[:] = view
-    road = (yy > vy) & (np.abs(xx - 108) < 6 + (yy - vy) * 0.95)
+    road = (yy > vy) & (np.abs(xx - 108) < 4 + (yy - vy) * 0.9)
     rr = np.clip((yy - vy) / (H - vy), 0, 1)
-    a[road] = (np.array([26, 26, 28]) * (0.6 + 0.6 * rr[..., None]))[road]
-    for k in range(8):                                                 # centre dashes receding
+    a[road] = (np.array([24, 24, 26]) * (0.6 + 0.6 * rr[..., None]))[road]
+    return a, yy, xx
+
+
+def s_road(t):                               # 1.9  behind it: the truck's tail lights pull away
+    a, yy, xx = road_view(950, 170)
+    u = ease(t / 1.9)
+    w = 150 * (1 - u) + 22 * u
+    bottom = 330 * (1 - u) + 196 * u
+    a = R.truck_rear(a, 108, bottom, w, brake=0.6 + 0.4 * (np.sin(t * 9) > 0.6))
+    for k in range(6):                                       # the centre line under it
+        y0 = 172 + ((k / 6) ** 2) * 210
+        a[int(y0):int(y0 + 1 + k), 106:110] = np.array([120, 112, 84])
+    # it stands in the road, motionless, black against the red light
+    a = R.place(a, R.silhouette(fake_pose(-14)), 62, 46)
+    fog = np.clip(1 - np.abs(yy - 300) / 60.0, 0, 1)[..., None] * 0.25
+    a = a * (1 - fog) + np.array([40, 20, 26]) * fog
+    return A.vignette(a, 0.75)
+
+
+SIZES = [(0.0, 1, 248), (0.95, 2, 206)]
+
+
+def window_frame(a, yy, xx, t):
+    win = (xx > 14) & (xx < 202) & (yy > 70) & (yy < 300)
+    corner = ((np.minimum(xx - 14, 202 - xx) < 10) & (np.minimum(yy - 70, 300 - yy) < 10) &
+              (((np.minimum(xx - 14, 202 - xx) - 10) ** 2 + (np.minimum(yy - 70, 300 - yy) - 10) ** 2) > 100))
+    inside = win & ~corner
+    for y in range(90, 300, 14):
+        a[y, 18:198] = a[y, 18:198] * 0.75
+    a[inside & (((xx + yy) % 41) < 2)] *= 1.25
+    a[~inside] = np.array([6, 5, 6])
+    for hx in (60, 156):
+        head = ((xx - hx) / 30.0) ** 2 + ((yy - 318) / 34.0) ** 2 < 1
+        a[head] = np.array([3, 3, 4])
+    return a
+
+
+def s_rear(t):                               # 1.5  through the rear window, it gets smaller
+    a, yy, xx = road_view(900, 150)
+    for k in range(8):
         u = ((k / 8) + t * 0.55) % 1.0
-        y0 = vy + (1 - u) ** 2 * (H - vy)
-        hgt = 1 + (1 - u) ** 2 * 10
-        wd = 1 + (1 - u) ** 2 * 3
-        a[(yy >= y0) & (yy < y0 + hgt) & (np.abs(xx - 108) < wd)] = np.array([140, 132, 96])
-    # Fake Cal standing in the road, a step further away each time
+        y0 = 150 + (1 - u) ** 2 * (H - 150)
+        a[(yy >= y0) & (yy < y0 + 1 + (1 - u) ** 2 * 10) & (np.abs(xx - 108) < 1 + (1 - u) ** 2 * 3)] = np.array([140, 132, 96])
     j = max(i for i, (ts, _, _) in enumerate(SIZES) if t >= ts)
     _, k, foot = SIZES[j]
     rgb, m, ox, oy = fake_pose(-14)
@@ -328,31 +413,34 @@ def s_rear(t):                               # 3.6  through the rear window
     fh, fw = m.shape
     X, Y = 108 - (68 - ox) // k, foot - (GY - oy) // k
     reg = a[Y:Y + fh, X:X + fw]
-    reg[m[:reg.shape[0], :reg.shape[1]]] = rgb[:reg.shape[0], :reg.shape[1]][m[:reg.shape[0], :reg.shape[1]]]
-    # tail-light red on the road and on it, fading as we pull away
-    red = np.clip((yy - vy) / (H - vy), 0, 1) ** 1.5 * (1.0 - 0.25 * j)
+    mm = m[:reg.shape[0], :reg.shape[1]]
+    reg[mm] = rgb[:reg.shape[0], :reg.shape[1]][mm]
+    flare = 1.0 + 0.8 * ease((t - 1.6) / 0.2)                  # brake lights flare
+    red = np.clip((yy - 150) / (H - 150), 0, 1) ** 1.5 * (1.0 - 0.25 * j) * flare
     a = a * (1 + red[..., None] * 0.8) + red[..., None] * np.array([90, 8, 8])
-    # the cab: rear window frame, defroster lines, headrests
-    win = (xx > 14) & (xx < 202) & (yy > 70) & (yy < 300)
-    corner = ((np.minimum(xx - 14, 202 - xx) < 10) & (np.minimum(yy - 70, 300 - yy) < 10) &
-              (((np.minimum(xx - 14, 202 - xx) - 10) ** 2 + (np.minimum(yy - 70, 300 - yy) - 10) ** 2) > 100))
-    inside = win & ~corner
-    for y in range(90, 300, 14):
-        a[y, 18:198] = a[y, 18:198] * 0.75
-    a[inside & (((xx + yy) % 41) < 2)] *= 1.25                          # a glint on the glass
-    a[~inside] = np.array([6, 5, 6])
-    for hx in (60, 156):                                                # headrests, black
-        head = ((xx - hx) / 30.0) ** 2 + ((yy - 318) / 34.0) ** 2 < 1
-        a[head] = np.array([3, 3, 4])
+    a = window_frame(a, yy, xx, t)
     a = np.roll(a, int(np.sign(np.sin(t * 23))) if int(t * 8) % 3 == 0 else 0, 0)
     return A.vignette(a, 0.6)
+
+
+def s_redface(t):                            # 0.9  the tail lights catch its face. Then dark.
+    fr = A.JAW[8]
+    lum = A.lum(fr) / 255.0
+    rise = ease(t / 0.12)
+    fall = 1 - ease((t - 0.4) / 0.55)
+    k = rise * fall
+    a = np.concatenate([lum * 380, lum * 46, lum * 38], 2) * k + np.array([4, 0, 0]) * (1 - k)
+    a = A.tilt(a, -10)
+    yy, xx = np.mgrid[0:H, 0:W]
+    a = window_frame(a, yy, xx, t)
+    return A.vignette(a, 0.5)
 
 
 def s_black(t):
     return E.black()
 
 
-def s_end(t):                                # 3.4
+def s_end(t):                                # 3.2
     c = Canvas(E.TITLE)
     c.rect(14, 180, 202, 250, E.TITLE[300, 100])
     k1, k2 = ease((t - 0.3) / 0.5), ease((t - 1.0) / 0.5)
@@ -365,11 +453,11 @@ def s_end(t):                                # 3.4
     return a
 
 
-SHOTS = [(3.4, s_walk), (1.6, s_grab), (2.4, s_line), (1.6, s_emerge), (1.2, s_smile), (0.8, s_turnrun),
-         (3.2, s_chase), (1.7, s_truck), (0.5, s_lock), (2.2, s_drive), (1.4, s_brody_back), (3.6, s_rear),
-         (0.4, s_black), (3.4, s_end)]
-NAMES = ["walk", "grab", "line", "emerge", "smile", "turnrun", "chase", "truck", "lock", "drive", "back", "rear",
-         "black", "end"]
+SHOTS = [(2.6, s_walk), (1.4, s_grab), (2.0, s_line), (1.3, s_emerge), (1.0, s_smile), (0.6, s_turnrun),
+         (3.9, s_chase), (1.4, s_truck), (0.45, s_lock), (1.1, s_drive), (0.8, s_brody_back), (1.9, s_road),
+         (1.9, s_rear), (1.0, s_redface), (0.4, s_black), (3.2, s_end)]
+NAMES = ["walk", "grab", "line", "emerge", "smile", "turnrun", "chase", "truck", "lock", "drive", "back", "road",
+         "rear", "redface", "black", "end"]
 ST = np.cumsum([0] + [d for d, _ in SHOTS])
 T0 = dict(zip(NAMES, ST[:-1]))
 DUR = float(ST[-1])
@@ -406,29 +494,29 @@ def build_audio(line):
     n = int(SR * (DUR + 1))
     ta = np.arange(n) / SR
     nature = E.river(DUR + 1, 3) * 0.16 + E.lowpass(E.noise(n, 55), 60) * 0.22 * (0.6 + 0.4 * np.sin(ta * 0.4))
-    g = np.interp(ta, [0, T["emerge"], T["emerge"] + 0.8, T["truck"], T["back"], DUR + 1],
-                  [1.0, 1.0, 0.35, 0.5, 0.0, 0.0])
+    g = np.interp(ta, [0, T["emerge"], T["emerge"] + 0.8, T["truck"], T["back"], T["road"], T["rear"], DUR + 1],
+                  [1.0, 1.0, 0.35, 0.5, 0.0, 0.3, 0.0, 0.0])
     m.add((nature * g).astype(np.float32), 0)
     drone = (np.sin(2 * np.pi * 55 * ta) + 0.45 * np.sin(2 * np.pi * 82.4 * ta) + 0.2 * np.sin(2 * np.pi * 110.6 * ta)) * 0.024
     high = np.sin(2 * np.pi * 622.3 * ta + 0.4 * np.sin(ta * 1.3)) * 0.007
-    mg = np.interp(ta, [0, 2.0, T["emerge"], T["smile"], T["chase"], T["lock"], T["rear"], T["black"], T["black"] + 0.01, DUR + 1],
+    mg = np.interp(ta, [0, 2.0, T["emerge"], T["smile"], T["chase"], T["lock"], T["rear"], T["redface"], T["redface"] + 0.01, DUR + 1],
                    [0.2, 0.6, 1.0, 1.7, 1.3, 0.8, 1.2, 1.4, 0.0, 0.0])
-    hg = np.interp(ta, [0, T["emerge"], T["smile"], T["turnrun"], T["rear"], T["black"], T["black"] + 0.01, DUR + 1],
+    hg = np.interp(ta, [0, T["emerge"], T["smile"], T["turnrun"], T["rear"], T["redface"], T["redface"] + 0.01, DUR + 1],
                    [0, 0.3, 1.2, 0.5, 1.0, 1.4, 0, 0])
     m.add((drone * mg + high * hg).astype(np.float32), 0)
     # 1 walk
-    for i, k in enumerate(np.arange(0.12, 2.6, 0.295)):
+    for i, k in enumerate(np.arange(0.12, 2.2, 0.295)):
         m.add(E.gravel(200 + i) * 0.55, T["walk"] + k, 0.1 if i % 2 else -0.1)
-    m.add(A.breath(0.9, 1.2, 0.03, 9), T["walk"] + 2.6)
+    m.add(A.breath(0.9, 1.2, 0.03, 9), T["walk"] + 2.2)
     # 2 grab
     m.add(A.crack(11, 0.18), T["grab"] + 0.12, 0.3)
     m.add(E.lowpass(E.noise(int(SR * 0.25), 12), 2) * np.hanning(int(SR * 0.25)) * 0.12, T["grab"] + 0.1, 0.25)
-    m.add(thump(0.25, 90, 0.12, 4), T["grab"] + 0.54, 0.15)                 # hand lands on his shoulder
-    m.add(A.breath(0.5, 3.0, 0.06, 4), T["grab"] + 0.56)
+    m.add(thump(0.25, 90, 0.12, 4), T["grab"] + 0.42, 0.15)                 # hand lands on his shoulder
+    m.add(A.breath(0.5, 3.0, 0.06, 4), T["grab"] + 0.44)
     # 3 line
-    m.add(E.reverb(line, 0.5, 0.12, 3) * 1.5, T["line"] + 0.2)
+    m.add(E.reverb(line, 0.5, 0.12, 3) * 1.5, T["line"] + 0.1)
     # 4-5 it is there
-    m.add(A.crack(21, 0.1), T["emerge"] + 0.5, 0.6)
+    m.add(A.crack(21, 0.1), T["emerge"] + 0.4, 0.6)
     # 6 chase
     for i, k in enumerate(np.arange(T["turnrun"] + 0.15, T["truck"] + 0.95, 0.15)):
         m.add(E.gravel(300 + i) * 0.85, k, -0.3 if i % 2 else 0.3)
@@ -436,23 +524,28 @@ def build_audio(line):
             m.add(A.crack(500 + i, 0.1), k + 0.03, (i % 5 - 2) / 3)
     m.add(A.breath(T["truck"] + 1.0 - T["turnrun"], 4.4, 0.07, 14), T["turnrun"], -0.15)
     m.add(A.breath(T["truck"] + 1.0 - T["turnrun"], 5.1, 0.06, 15), T["turnrun"] + 0.1, 0.15)
-    for (tj, _, _) in JUMPS[1:]:                                            # each sudden jump: one hard snap
+    for tj in (CHASE_T[1], CHASE_T[3], CHASE_T[5], CHASE_T[6] + 0.28, CHASE_T[7]):   # each time it is closer
         m.add(A.crack(int(tj * 100) + 7, 0.32), T["chase"] + tj, 0.45)
+        m.add(thump(0.18, 45, 0.3, int(tj * 10)), T["chase"] + tj, 0.0)
     # 7-8 doors, lock
-    m.add(thump(0.6, 55, 0.4, 5), T["truck"] + 1.0, -0.2)
-    m.add(thump(0.55, 62, 0.4, 6), T["truck"] + 1.22, -0.1)
-    m.add(A.breath(1.4, 4.0, 0.05, 16), T["truck"] + 1.05)
+    m.add(thump(0.6, 55, 0.4, 5), T["truck"] + 0.8, -0.2)
+    m.add(thump(0.55, 62, 0.4, 6), T["truck"] + 1.0, -0.1)
+    m.add(A.breath(1.4, 4.0, 0.05, 16), T["truck"] + 0.85)
     m.add(thump(0.45, 140, 0.1, 8), T["lock"] + 0.15)
     # 9 engine, away
-    m.add(E.lowpass(E.noise(int(SR * 0.45), 30), 4) * 0.2 * np.hanning(int(SR * 0.45)), T["drive"] + 0.05)
-    eng = engine(DUR - T["drive"] - 0.3, 28, 46, 0.12)
-    env = np.interp(np.arange(len(eng)) / SR, [0, 0.3, 0.8, 2.2, 3.6, 7.4, 7.5], [0, 1, 0.8, 1.2, 0.8, 0.7, 0.0])
-    m.add((eng * env).astype(np.float32), T["drive"] + 0.25)
-    for (ts, _, _) in [(0.35, 0, 0), (0.75, 0, 0), (1.15, 0, 0)]:
-        m.add(A.crack(int(ts * 77) + 3, 0.22), T["drive"] + ts, 0.5)
-    gravel_roll = E.lowpass(E.noise(int(SR * 1.4), 66), 5) * 0.08
-    m.add(gravel_roll * np.hanning(len(gravel_roll)), T["drive"] + 0.8, -0.3)
-    m.add(A.breath(1.4, 3.0, 0.05, 18), T["back"])
+    m.add(E.lowpass(E.noise(int(SR * 0.35), 30), 4) * 0.2 * np.hanning(int(SR * 0.35)), T["drive"] + 0.02)
+    ed = T["black"] - T["drive"] - 0.1
+    eng = engine(ed, 28, 50, 0.13)
+    tt_ = np.arange(len(eng)) / SR
+    env = np.interp(tt_, [0, 0.12, 0.45, 1.0, T["road"] - T["drive"], T["road"] - T["drive"] + 1.9, ed],
+                    [0, 1, 0.8, 1.3, 1.0, 0.25, 0.5])                    # recedes in the road shot
+    m.add((eng * env).astype(np.float32), T["drive"] + 0.15)
+    gravel_roll = E.lowpass(E.noise(int(SR * 1.2), 66), 5) * 0.09
+    m.add(gravel_roll * np.hanning(len(gravel_roll)), T["drive"] + 0.45, -0.3)
+    tf = np.arange(int(SR * 0.9)) / SR                                      # the red face: a low swell, then nothing
+    swell = (np.sin(2 * np.pi * 41.2 * tf) + 0.6 * np.sin(2 * np.pi * 61.7 * tf)) * np.minimum(1, tf / 0.1) * np.clip((0.85 - tf) / 0.5, 0, 1) * 0.09
+    m.add(swell.astype(np.float32), T["redface"])
+    m.add(A.breath(0.8, 3.0, 0.05, 18), T["back"])
     i0 = int(T["black"] * SR)
     i1 = int(T["end"] * SR)
     m.L[i0:i1] = 0
