@@ -18,7 +18,8 @@ colourant bottles, plastisol cup, lamp, bench).
  S5 15.0-18.0 Same river, official logo.  "Help us build it." / @fishwaygear
 
 python3 reels/lab/ep01.py [--preview]
-  -> library/lab/ep01/FISHWAY_LAB_EP01_FINAL.mp4, _NO_MUSIC.mp4, _COVER.jpg
+  -> library/lab/ep01/FISHWAY_LAB_EP01_FINAL.mp4 (narration + music + ambience),
+     _NO_MUSIC.mp4 (narration + ambience, for Instagram audio), _NO_NARRATION.mp4, _COVER.jpg
 """
 import os
 import subprocess
@@ -30,7 +31,7 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
-from pixelstudio import CW, CH, UP, SR, CREAM, GOLD, Cam, Shot, frame_from_world, render, finish, LOGO, river_bed, bird, place, note
+from pixelstudio import CW, CH, UP, SR, CREAM, GOLD, Cam, Shot, frame_from_world, render, finish, LOGO, river_bed, bird, place, note, load_voice
 from envlib import birds, sway
 from crewlook import grade, text, ease
 
@@ -268,6 +269,34 @@ def ambience():
     return amb
 
 
+# Narration: Brody's voice (ElevenLabs, voice 0wN5Myv5laLNGlDoK3At), calm take approved by the
+# owner 2026-12-02. Cut into its five lines (times from the generation's word timings) and each
+# line placed on its scene.
+NARR = load_voice(os.path.join(HERE, "..", "..", "library", "voices", "brody_lab_ep01_narration.mp3"))
+NARR_LINES = [((0.10, 2.85), 0.30),     # What if we started making our own fishing tackle?
+              ((3.30, 6.10), 3.20),     # Starting simple... steelhead beads.
+              ((6.30, 11.15), 6.10),    # Made in-house... through trial and error... and tested on our local rivers.
+              ((11.40, 15.15), 11.10),  # But we want your input. What makes a good steelhead bead?
+              ((15.48, 16.32), 15.60)]  # Help us build it.
+
+
+def narration():
+    v = np.zeros(N, np.float32)
+    for (a, b), at in NARR_LINES:
+        seg = NARR[int(a * SR):int(b * SR)].astype(np.float32).copy()
+        f = int(0.03 * SR)                                               # tiny fades, no clicks at the cuts
+        seg[:f] *= np.linspace(0, 1, f); seg[-f:] *= np.linspace(1, 0, f)
+        put(v, seg, at)
+    return v
+
+
+def duck(x, voice, depth=0.45):
+    """Lower the music under the voice (smooth envelope follower)."""
+    env = np.convolve(np.abs(voice), np.ones(int(0.25 * SR)) / (0.25 * SR), "same")
+    g = 1 - depth * np.clip(env / (env.max() * 0.25 + 1e-9), 0, 1)
+    return x * g.astype(np.float32)
+
+
 def write_wav(path, x):
     x = np.asarray(x, np.float32)
     x = x / max(1e-6, np.abs(x).max()) * 0.8
@@ -291,8 +320,14 @@ if __name__ == "__main__":
         sys.exit()
     base = os.path.join(OUT, "_video.mp4")
     render(SHOTS, base, amb)
-    full = amb / np.abs(amb).max() * 0.45 + mus / np.abs(mus).max() * 0.75
-    for name, track in [("FINAL", full), ("NO_MUSIC", amb)]:
+    vo = narration()
+    vo = vo / np.abs(vo).max()
+    a_ = amb / np.abs(amb).max()
+    m_ = mus / np.abs(mus).max()
+    full = vo * 0.9 + duck(a_, vo, 0.3) * 0.35 + duck(m_, vo) * 0.6
+    no_music = vo * 0.9 + duck(a_, vo, 0.3) * 0.4
+    no_voice = a_ * 0.45 + m_ * 0.75
+    for name, track in [("FINAL", full), ("NO_MUSIC", no_music), ("NO_NARRATION", no_voice)]:
         wav = os.path.join(OUT, name + ".wav")
         write_wav(wav, track)
         mux(base, wav, os.path.join(OUT, f"FISHWAY_LAB_EP01_{name}.mp4"))
