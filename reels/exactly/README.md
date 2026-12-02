@@ -13,3 +13,7 @@
   It outputs FINAL, NO_MUSIC and COVER into `out/`, and the music and river tracks into `stems/`.
 - Requirements: the fishway-media repo's `tools/` folder (pixelstudio, envlib, actlib), plus `reels/dream_rod/audio.py` for the synth helpers (a copy is included here), plus ffmpeg.
 - To match the delivered loudness, master after rendering with: `loudnorm=I=-16:TP=-2.5`.
+
+## V2 (final revision)
+- `graphic_v2.py` -> transparent foreground PNG (cream type + line steelhead + line river, official wordmark keyed from the logo). Edit `LAYOUT` to move elements, `LINE` for stroke weight.
+- `exactly_v2.py` -> FINAL_V2 (music + river), NO_MUSIC_V2 (river only), NO_AUDIO_V2 (no audio track), COVER_V2. Scene, characters, music and river come unchanged from `exactly.py`; `DARKEN` sets the soft background dimming behind the graphic.
