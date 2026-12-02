@@ -120,7 +120,7 @@ def bench_mask(im, edge_y, extra=()):
 
 
 # back edge of each bench (game rows on the 360x480 plate), measured from the art
-EDGE = {1: 313, 2: 326, 4: 333}
+EDGE = {1: 297, 2: 352, 4: 305}
 FG = {1: bench_mask(P1, EDGE[1]), 2: bench_mask(P2, EDGE[2]), 4: bench_mask(P4, EDGE[4])}
 BELT = {"cal": 104, "brody": 106}                     # sprite row the bench edge meets (just under the hip pack)
 
