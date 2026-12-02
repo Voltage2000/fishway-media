@@ -25,10 +25,10 @@ import actlib as AL                                            # noqa: E402
 import audio as AU                                             # noqa: E402  (synth helpers from the dream-rod reel)
 
 FPS, DUR, XF = 30, 8.0, 1.0
-W = RiverWorld(270, "dusk", seed=33, horizon=150, bank_y=470, water="glassy", bank="grass", far="pines")
+W = RiverWorld(270, "dusk", seed=33, horizon=150, bank_y=448, water="glassy", bank="grass", far="pines")
 CARD = Image.open(os.path.join(HERE, "FISHWAY_EXACTLY_WHAT_YOU_NEEDED_GRAPHIC.png")).convert("RGBA")
 CARD = CARD.resize((860, 1240), Image.LANCZOS)
-CARD_XY = (110, 262)
+CARD_XY = (110, 240)
 BRODY = sprite("brody_idle")
 GRASS = [sprite("env_grass"), sprite("env_bush")]
 
@@ -45,24 +45,85 @@ def shadow_layer():
 SHADOW = shadow_layer()
 
 
+CAL = sprite("cal_idle")
+SHADE = np.array([40, 30, 58], np.float32)          # the scene's shadow colour at dusk (purple)
+SUN_RIM = np.array([255, 170, 96], np.float32)      # low warm sun
+
+
+def dusk_grade(spr, rim_left):
+    """Light a sheet sprite the way the scene is lit, without changing the art:
+    exposure down, colours pulled toward the dusk palette (shadows to purple, slightly desaturated),
+    a warm rim on the edge facing the sun, and the lower body sinking into shadow."""
+    a = np.array(spr).astype(np.float32)
+    rgb, al = a[..., :3], a[..., 3] > 0
+    lum = rgb.mean(-1, keepdims=True)
+    rgb = rgb * 0.80 + lum * 0.20                                       # a little desaturation
+    rgb = rgb * 0.62 + SHADE * 0.38 * (1 - lum / 255.0)                 # shadows go purple, highlights keep colour
+    rgb = rgb * np.array([1.04, 0.92, 0.86])                            # warm low light
+    h = a.shape[0]
+    fade = np.clip((np.arange(h) - h * 0.55) / (h * 0.45), 0, 1)[:, None, None]
+    rgb = rgb * (1 - 0.45 * fade) + SHADE * 0.45 * fade                # lower body falls into the grass shadow
+    edge = al & ~np.roll(al, 1 if rim_left else -1, axis=1)             # silhouette edge facing the sun
+    edge2 = al & ~np.roll(al, 2 if rim_left else -2, axis=1) & ~edge
+    top = np.arange(h)[:, None] < h * 0.6
+    rgb[edge & top] = rgb[edge & top] * 0.35 + SUN_RIM * 0.65
+    rgb[edge2 & top] = rgb[edge2 & top] * 0.7 + SUN_RIM * 0.3
+    a[..., :3] = rgb.clip(0, 255)
+    return Image.fromarray(a.astype(np.uint8))
+
+
+CAL_G = dusk_grade(CAL, rim_left=False)                                  # sun to Cal's right
+BRODY_G = dusk_grade(BRODY.transpose(Image.FLIP_LEFT_RIGHT), rim_left=True)   # Brody faces left, sun to his left
+
+
+def _grass(k, dark):
+    """Sheet grass lit by the low sun: dark purple-green body, warm tips."""
+    g = np.array(tint(GRASS[k], (34, 26, 42), dark)).astype(np.float32)
+    al = g[..., 3] > 0
+    top = al & ~np.roll(al, 1, axis=0)
+    g[top, :3] = g[top, :3] * 0.4 + SUN_RIM * 0.6 * 0.7
+    return Image.fromarray(g.clip(0, 255).astype(np.uint8))
+
+
+GR = {(k, d): _grass(k, d) for k in (0, 1) for d in (0.62, 0.8)}
+
+
+def tuft(img, x, y0, t, k, ph, dark=0.8):
+    s = sway(GR[(k, dark)], t, amp=1.2, speed=0.785, phase=ph)
+    img.alpha_composite(s, (int(x - s.width / 2), int(y0 - s.height)))
+
+
 def scene(t):
     """One background frame on the 270x480 grid."""
     img = W.render(t).convert("RGBA")
-    # Brody sitting in the grass at the water's edge, lower right, looking out over the river
-    breathe = 1 if (t % 4.0) > 2.0 else 0
-    bx, by = 222, 516 + breathe                                    # feet hidden below the frame / in grass
-    W.place(img, BRODY, bx, t, y=by)
-    # his rod, resting on the bank beside him (centerpin, long)
     d = ImageDraw.Draw(img, "RGBA")
-    pts = AL.rod_points(186, 462, 168, 1, L=170, bend=0.0, butt=10, n=12)
-    d.line(pts[:2], fill=AL.CORK, width=2)
-    d.line(pts[1:], fill=AL.ROD_DARK, width=1)
-    d.ellipse([183, 461, 193, 471], fill=(150, 156, 162, 255), outline=(26, 28, 32, 255))
-    # tall bank grass in front of him (he's sitting in it), swaying gently
-    for i, (x, y0, k) in enumerate([(176, 492, 0), (206, 498, 0), (238, 494, 1), (262, 500, 0), (150, 500, 0)]):
-        s = sway(tint(GRASS[k], (26, 30, 26), 0.55), t, amp=1.2, speed=0.785, phase=i)
-        img.alpha_composite(s, (int(x - s.width / 2), int(y0 - s.height)))
-    return img
+    # grass behind them (depth), slightly lighter with the haze
+    for i, (x, y0) in enumerate([(30, 456), (110, 452), (170, 456), (250, 452)]):
+        tuft(img, x, y0, t, 0, i + 3, dark=0.62)
+    # soft contact shadow where they sit
+    for cx in (64, 212):
+        d.ellipse([cx - 40, 474, cx + 40, 492], fill=(20, 14, 30, 110))
+    breathe_b = 1 if (t % 4.0) > 2.0 else 0
+    breathe_c = 1 if ((t + 1.3) % 4.0) > 2.0 else 0
+    # Cal on the left, Brody on the right, both turned toward the sunset over the river
+    img.alpha_composite(CAL_G, (64 - CAL_G.width // 2, 522 + breathe_c - CAL_G.height))
+    img.alpha_composite(BRODY_G, (212 - BRODY_G.width // 2, 518 + breathe_b - BRODY_G.height))
+    # their rods, resting on the bank between them
+    for (x0, y0, ang) in ((120, 468, 12), (150, 472, 168)):
+        pts = AL.rod_points(x0, y0, ang, 1, L=130, bend=0.0, butt=10, n=12)
+        d.line(pts[:2], fill=(140, 108, 80, 255), width=2)
+        d.line(pts[1:], fill=(26, 22, 30, 255), width=1)
+        d.ellipse([x0 - 4, y0 - 2, x0 + 4, y0 + 6], fill=(96, 92, 104, 255), outline=(20, 18, 24, 255))
+    # tall grass in front: they're sitting in it
+    for i, (x, y0, k) in enumerate([(20, 496, 0), (46, 500, 1), (86, 498, 0), (128, 500, 0),
+                                    (176, 494, 0), (206, 498, 1), (240, 494, 0), (264, 500, 0)]):
+        tuft(img, x, y0, t, k, i)
+    # warm haze over the whole bank so everything shares the same air
+    a = np.array(img).astype(np.float32)
+    yy = np.arange(CH)[:, None, None]
+    haze = np.clip((yy - 380) / 100, 0, 1) * 0.10
+    a[..., :3] = a[..., :3] * (1 - haze) + np.array([120, 70, 90]) * haze
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
 
 
 def bg(t):
