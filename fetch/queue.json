@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/G7T8ppRdikUmA6Yh2nFm/S0JosZttkkkFR2rtNws9/content.mp3?Expires=1796252400&KeyName=assets-cdn-key-1&Signature=eD0S7puyIk4Be1owItGSuxGzGog=",
+    "dest": "library/voices/brody_lab_ep01_narration.mp3",
+    "source_page": "ElevenLabs generation (voice: Brody 0wN5Myv5laLNGlDoK3At, eleven_v4), user account",
+    "licence": "Own asset (ElevenLabs output, user account)",
+    "creator": "FISHWAY"
+  }
+]
