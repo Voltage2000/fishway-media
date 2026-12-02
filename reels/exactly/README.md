@@ -17,3 +17,7 @@
 ## V2 (final revision)
 - `graphic_v2.py` -> transparent foreground PNG (cream type + line steelhead + line river, official wordmark keyed from the logo). Edit `LAYOUT` to move elements, `LINE` for stroke weight.
 - `exactly_v2.py` -> FINAL_V2 (music + river), NO_MUSIC_V2 (river only), NO_AUDIO_V2 (no audio track), COVER_V2. Scene, characters, music and river come unchanged from `exactly.py`; `DARKEN` sets the soft background dimming behind the graphic.
+
+## V3 (simplified, no characters)
+- `graphic_v3.py` -> transparent foreground: Inter Bold 48 px, tight tracking, LINE 7 px for every drawing; steelhead from a smooth body profile; round river emblem. Edit `LAYOUT`, `LINE`, `TEXT_PX`, `TRACK`.
+- `exactly_v3.py` -> FINAL_V3 / NO_MUSIC_V3 / NO_AUDIO_V3 / COVER_V3. Muted dusk palette (`dusk_muted`), hardwood canopy + pines (no mountains), mist, grass sway, fireflies; `DARKEN` = uniform dimming. Music and river ambience are the same as v1/v2.
