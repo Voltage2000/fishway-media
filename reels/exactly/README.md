@@ -29,3 +29,6 @@
 ## V5
 - `graphic_v5.py`: V4 graphic with colour fills (palette in `PAL`) under the same cream lines.
 - `exactly_v5.py`: V4 reel with the V5 graphic.
+
+## V6
+- `exactly_v6.py`: V5 at 20 s (DUR). Video is streamed (not held in memory), audio muxed on after.
