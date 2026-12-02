@@ -25,3 +25,7 @@
 ## V4
 - `graphic_v4.py`: V3 type + steelhead, open line landscape (mountains, sun, trees, river, two birds).
 - `exactly_v4.py`: V3 scene with a warmer sunset aura (`GLOW_X`, glow strength), soft distant mountains, two gliding birds; `DARKEN` 0.88.
+
+## V5
+- `graphic_v5.py`: V4 graphic with colour fills (palette in `PAL`) under the same cream lines.
+- `exactly_v5.py`: V4 reel with the V5 graphic.

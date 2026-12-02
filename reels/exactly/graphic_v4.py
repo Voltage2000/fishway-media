@@ -14,6 +14,7 @@ import graphic_v3 as G
 from graphic_v3 import bez, stroke, S, W, H, LINE
 
 HERE = G.HERE
+BASELINES = True                         # ground lines + grass ticks at the front (V5 turns them off)
 LAYOUT = dict(G.LAYOUT, scene_cy=1180, scene_w=700, mark=1470)
 
 
@@ -80,9 +81,9 @@ def landscape(img, cx, cy, w):
         mx = (left[i][0] + right[j][0]) / 2
         stroke(d, bez((mx - ln / 2, y + 2), (mx, y - 4), (mx + ln / 2, y + 2), n=14))
     # near banks: a short ground line either side + a few grass ticks
-    for a, b in [((cx - hw + 60, hz + depth), (cx - 220, hz + depth)), ((cx + 190, hz + depth), (cx + hw - 60, hz + depth))]:
+    for a, b in ([((cx - hw + 60, hz + depth), (cx - 220, hz + depth)), ((cx + 190, hz + depth), (cx + hw - 60, hz + depth))] if BASELINES else []):
         stroke(d, [a, b])
-    for gx, gs in [(cx - 250, -1), (cx - 238, 1), (cx + 222, -1), (cx + 234, 1)]:
+    for gx, gs in [] if not BASELINES else [(cx - 250, -1), (cx - 238, 1), (cx + 222, -1), (cx + 234, 1)]:
         stroke(d, bez((gx, hz + depth), (gx + gs * 2, hz + depth - 14), (gx + gs * 7, hz + depth - 24), n=10))
     # --- two birds in the open sky, left of the sun
     for bx, by, s in [(cx - 150, hz - 182, 1.0), (cx - 104, hz - 202, 0.75)]:
