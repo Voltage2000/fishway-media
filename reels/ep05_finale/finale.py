@@ -75,8 +75,8 @@ def s_grab(t):                               # 1.4
     a = bank(STOP_DX, 2.6 + t)
     rise = ease((t - 0.05) / 0.25)
     reach = ease((t - 0.32) / 0.1)
-    by = int(round((1 - rise) * 92))
-    bx = 20 - int(round(reach * 9))
+    by = int(round((1 - rise) * 92 + rise * 14))              # he stays crouched behind the trunk
+    bx = 38 - int(round(reach * 8))                           # his hand lands on the back of Cal's shoulder
     a = R.place(a, R.pose(R.BRODY), bx, by, clip_y=GY - 8)      # behind the tree
     a = R.put_log(a, int(LOG_WORLD - STOP_DX), GY + 2)
     a = R.headlamp(a, 128 + bx, 210 + by, 0.55 * rise)
@@ -85,12 +85,12 @@ def s_grab(t):                               # 1.4
     pull = int(round(ease((t - 0.65) / 0.3) * 3))
     a = R.place(a, R.pose(sp), 52 + pull, -jolt)
     a = R.shadow(a, 68 + 52, GY, 30)
-    if 0.42 <= t:                                               # Brody's hand on his shoulder, on top
+    if 0.42 <= t < 0.6:                                         # Brody's hand on his shoulder, on top
         rgb, m, ox, oy = R.pose(R.BRODY)
         yy, xx = np.mgrid[0:m.shape[0], 0:m.shape[1]]
         hm = m & (xx + ox < 116) & (yy + oy > 244) & (yy + oy < 266)
         a = R.place(a, (rgb, hm, ox, oy), bx, by)
-    a = R.near_trunks(a, STOP_DX)
+    a = R.near_trunks(a, STOP_DX + 46)                        # keep the near trees off their faces
     if 0.42 < t < 0.47:
         a = np.roll(a, 2, 1)
     return look(a)
@@ -238,7 +238,7 @@ def s_chase(t):                              # 3.9
     if kind == "f2":
         return fake_close(J[6], tt, 14, 0.7, seed=2)
     if kind == "wideB":                                        # frozen... then much closer
-        sx = 120 if tt < 0.28 else 70
+        sx = 130 if tt < 0.28 else 100                         # behind them, never through them
         a = run_wide(t, fake=(sx, -26 if tt < 0.28 else 18))
         if 0.28 <= tt < 0.32:
             a = A.slip(a, tt, 1.0, 5)
@@ -268,7 +268,7 @@ def heads():
         m = sp.a[top:top + 28].copy()
         cols = np.where(m.any(0))[0]
         m = m[:, cols[0]:cols[-1] + 1]
-        rgb = sp.rgb[top:top + 28, cols[0]:cols[-1] + 1] * 0.7
+        rgb = sp.rgb[top:top + 28, cols[0]:cols[-1] + 1] * 0.0 + 8   # silhouettes against the cab light
         out.append((hx, rgb, m))
     return out
 

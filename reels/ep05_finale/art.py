@@ -151,6 +151,45 @@ def shadow(base, cx, gy, w, k=0.5):
 
 CAL = Sprite(WIDE, A.CAL_M, (38, 208, 98, 326), hip=296, split=68, foot=322)
 BRODY = Sprite(WIDE, A.BRODY_M, (96, 188, 208, 328), hip=284, split=145, foot=322)
+
+
+def _remove_phone(sp):
+    """EP03's wide shot has Brody holding his phone up. This story has no phones:
+    paint the screen over with his palm, and drop the dark background fringe the cut-out
+    picked up above his hand (it showed as dark spikes when he moves)."""
+    b, m = sp.rgb, sp.a
+    for y in range(63, 74):
+        palm = b[y, 7:10].mean(0)
+        for x in range(10, 16):
+            if m[y, x] and b[y, x].mean() < 62:
+                b[y, x] = palm * (0.92 + 0.08 * ((x + y) % 2))
+    for y in range(44, 62):
+        for x in range(0, 19):
+            if m[y, x] and b[y, x].mean() < 50:
+                m[y, x] = False
+    sp.parts = {k: v & m for k, v in sp.parts.items()}
+    return sp
+
+
+def _trim_halo(sp, tol=28):
+    """Drop cut-out pixels that are really the night background (connected to the outside),
+    so no dark patch travels with a character over a new background."""
+    from scipy import ndimage as nd
+    x0, y0 = sp.x0, sp.y0
+    h, w = sp.a.shape
+    d = np.abs(WIDE[y0:y0 + h, x0:x0 + w] - BG[y0:y0 + h, x0:x0 + w]).sum(2)
+    cand = sp.a & (d < tol)
+    free = cand | ~sp.a
+    lab, _ = nd.label(free)
+    edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+    out = np.isin(lab, list(edge)) & cand
+    sp.a = sp.a & ~out
+    sp.parts = {k: v & sp.a for k, v in sp.parts.items()}
+    return sp
+
+
+BRODY = _trim_halo(_remove_phone(BRODY))
+
 CAL_NECK = (66, 262)
 BRODY_NECK = (140, 245)
 
@@ -400,7 +439,7 @@ def put_truck(base, x, gy, t_wheel=0.0, lights=False, brake=False, dome=0.0, hea
             hw = min(hw, w - hx)
             wsub = win[y0:y0 + hh, hx:hx + hw] & hm[:, :hw]
             reg = rgb[y0:y0 + hh, hx:hx + hw]
-            reg[wsub] = hrgb[:, :hw][wsub] * (0.35 + 0.5 * dome)
+            reg[wsub] = hrgb[:, :hw][wsub]
     if lights:
         rgb[50:60, 2:8] = np.array([255, 246, 210])
     if brake or lights:
