@@ -21,3 +21,7 @@
 ## V3 (simplified, no characters)
 - `graphic_v3.py` -> transparent foreground: Inter Bold 48 px, tight tracking, LINE 7 px for every drawing; steelhead from a smooth body profile; round river emblem. Edit `LAYOUT`, `LINE`, `TEXT_PX`, `TRACK`.
 - `exactly_v3.py` -> FINAL_V3 / NO_MUSIC_V3 / NO_AUDIO_V3 / COVER_V3. Muted dusk palette (`dusk_muted`), hardwood canopy + pines (no mountains), mist, grass sway, fireflies; `DARKEN` = uniform dimming. Music and river ambience are the same as v1/v2.
+
+## V4
+- `graphic_v4.py`: V3 type + steelhead, open line landscape (mountains, sun, trees, river, two birds).
+- `exactly_v4.py`: V3 scene with a warmer sunset aura (`GLOW_X`, glow strength), soft distant mountains, two gliding birds; `DARKEN` 0.88.
