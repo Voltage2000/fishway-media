@@ -1,0 +1,15 @@
+# FISHWAY: "Exactly what you needed" (source)
+
+- `graphic.py` builds `FISHWAY_EXACTLY_WHAT_YOU_NEEDED_GRAPHIC.png`, the 1720×2480 cream print. Its corners are transparent, so you can reuse it anywhere.
+  - The wording sits in `COPY_TOP` and `COPY_BOTTOM` at the top of the file. It's the approved text, so don't change it.
+  - The colours are also at the top of the file.
+  - The FISHWAY wordmark is cropped, untouched, from `library/brand/FISHWAY_logo_official.jpg`.
+- `exactly.py` builds the reel (8.0 s seamless loop):
+  - the pixel background at 270×480, scaled up 4× exactly
+  - Brody, using the official `brody_idle` sprite unaltered, sitting in the bank grass with his rod resting beside him
+  - the card laid on top
+  - the audio: original piano and pad music plus river sound, both looping cleanly.
+
+  It outputs FINAL, NO_MUSIC and COVER into `out/`, and the music and river tracks into `stems/`.
+- Requirements: the fishway-media repo's `tools/` folder (pixelstudio, envlib, actlib), plus `reels/dream_rod/audio.py` for the synth helpers (a copy is included here), plus ffmpeg.
+- To match the delivered loudness, master after rendering with: `loudnorm=I=-16:TP=-2.5`.
