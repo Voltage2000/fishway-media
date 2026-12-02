@@ -4,18 +4,15 @@ Built on the FW-CREW 'First Crew' look (tools/crewlook.py: same grade, same set-
 same backlit silhouettes) and the new reusable LAB kit (tools/labkit.py: beads, mould, injector,
 colourant bottles, plastisol cup, lamp, bench).
 
- S1 0.0-3.0   Workshop at dusk: bench under a warm overhead lamp, rod against the wall, the cool
-              river through the window. Slow tilt down to the bench, foreground parallax.
-              "What if we started making / our own fishing tackle?"
- S2 3.0-6.0   Macro: translucent steelhead beads on the bench (bubblegum, fluoro pink, natural
-              orange, cherry red, milky white). Slow lateral move.  "Starting with something simple." / "Steelhead beads."
- S3 6.0-10.0  The process: open two-piece aluminium mould with prototype beads in the cavities,
-              a bead tree on its runner, hand injector, colourant bottles, cup of plastisol.
-              "Made in-house." / "Developed through trial and error." / "Tested on our local rivers."
-              Dissolves through the window light to:
- S4 10.0-15.0 The river at dusk (woodland, no mountains), two angler silhouettes on a gravel bar.
-              "But we want your input." / "What makes a good steelhead bead?"
- S5 15.0-18.0 Same river, official logo.  "Help us build it." / @fishwaygear
+ S1 0.0-3.0   Workshop: "Should we make our own / steelhead beads?"
+ S2 3.0-6.0   Bead macro: "We've been thinking / about it for a while." / "Starting simple."
+ S3 6.0-10.0  Mould, injector, colourant: "Here's the plan:" / "Make them in-house." /
+              "Learn by trial and error." / "Test them on local rivers."  (an upcoming project)
+ S4 10.0-15.0 River at dusk: "We'd love your input." / "What would you change / about the beads / you fish with?"
+ S5 15.0-18.0 River + official logo: "Let's build them / together." / @fishwaygear
+Life in the plates (no regenerated art): lamp flicker, depth parallax (rows nearer the viewer
+slide further), water shimmer (river + the river in the workshop window), grass sway, dust,
+glints on beads/aluminium, birds.
 
 python3 reels/lab/ep01.py [--preview]
   -> library/lab/ep01/FISHWAY_LAB_EP01_FINAL.mp4 (narration + music + ambience),
@@ -71,6 +68,37 @@ def view(world, cam, p):
     return frame_from_world(world, Cam(round(cx), round(cy)), 0)
 
 
+# ------------------------------------------------------------------ life in the still plates
+def depth_view(world, cx, cy, par, near=1.6):
+    """Natural parallax from a single plate: every row is offset sideways by an amount that grows
+    toward the bottom of the frame (the bench / bank is nearer than the wall / sky), so a small
+    camera drift makes near things slide past far things. Whole game pixels only."""
+    src = np.asarray(world)
+    top = int(np.clip(round(cy) - CH // 2, 0, PH - CH))
+    rows = np.arange(top, top + CH)
+    depth = (rows / PH) ** near                                        # 0 far .. 1 near
+    left = np.clip(np.round(cx - CW / 2 + par * depth).astype(int), 0, PW - CW)
+    out = np.stack([src[r, l:l + CW] for r, l in zip(rows, left)])
+    return Image.fromarray(out)
+
+
+def flicker(t, seed=0):
+    """Old bulb: a slow warm breathing plus the odd tiny dip (smooth, never strobing)."""
+    k = 0.5 + 0.5 * np.sin(t * 1.7 + seed) * np.sin(t * 0.63 + 1.1 * seed)
+    dip = sum(np.exp(-((t - c) / 0.05) ** 2) for c in (0.9 + seed * 0.37, 2.15 + seed * 0.21))
+    return 0.035 * k - 0.07 * dip
+
+
+def lamp_light(img, t, cx, cy, r=90, seed=0):
+    """Apply the lamp flicker: strongest at the bulb, gently over its light pool, a touch overall."""
+    f = flicker(t, seed)
+    a = np.asarray(img).astype(np.float32)
+    yy, xx = np.mgrid[0:img.height, 0:img.width].astype(np.float32)
+    g = np.exp(-(((xx - cx) / r) ** 2 + ((yy - cy) / (r * 1.4)) ** 2))
+    a[..., :3] *= (1 + f * (0.4 + 1.6 * g))[..., None]
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+
+
 def read_band(img, y0=70, y1=200, k=1.0, strength=0.45):
     """Soft, even darkening behind the type (no panel): fades in/out vertically, full width."""
     a = np.asarray(img).astype(np.float32)
@@ -91,41 +119,70 @@ def motes(img, t, cx, top, bot, n=16, seed=2):
         d.point((x, y), fill=(255, 232, 180, int(rng.uniform(50, 120))))
 
 
-def lamp_breathe(img, t, cx, cy, r, amt=0.06):
-    """Very slight warm swell of the bulb (filament warmth, not a flicker)."""
+def shimmer(world, mask, T, y0, amp=1.0, speed=1.6):
+    """Water movement: rows of the water area only, nudged sideways by a slow travelling wave."""
+    a = np.asarray(world).copy()
+    src = np.asarray(world)
+    for y in range(y0, PH):
+        row = mask[y]
+        if row.any():
+            sh = int(round(np.sin(T * speed + y * 0.45) * amp * (0.6 + (y - y0) / 200)))
+            if sh:
+                a[y, row] = np.roll(src[y], sh, axis=0)[row]
+    return Image.fromarray(a)
+
+
+def glints(img, t, thresh=232, seed=1):
+    """The brightest specular points (bead highlights, polished aluminium) catch the lamp a little
+    more or less as it flickers - a few at a time, not a sparkle effect."""
     a = np.asarray(img).astype(np.float32)
-    yy, xx = np.mgrid[0:img.height, 0:img.width].astype(np.float32)
-    g = np.exp(-(((xx - cx) / r) ** 2 + ((yy - cy) / r) ** 2)) * amt * (0.5 + 0.5 * np.sin(t * 1.3))
-    a[..., :3] = a[..., :3] * (1 + g[..., None]) + 30 * g[..., None]
-    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    lum = a[..., :3].mean(-1)
+    ys, xs = np.where(lum > thresh)
+    rng = np.random.default_rng(seed)
+    ph = rng.uniform(0, 6.28, len(ys))
+    k = 1 + 0.10 * np.sin(t * 2.2 + ph)
+    a[ys, xs, :3] = np.minimum(255, a[ys, xs, :3] * k[:, None])
+    return Image.fromarray(a.astype(np.uint8))
 
 
-# ---- S1 the hook: slow push toward the bench
+_wa = np.asarray(SHOP).astype(np.int16)                                 # the river seen through the workshop window
+WIN_WATER = (_wa[..., 2] > _wa[..., 0] + 4) & (np.arange(PH)[:, None] > 120) & (np.arange(PH)[:, None] < 200) \
+    & (np.arange(PW)[None, :] > 180)
+
+
+# ---- S1 the hook
 def s1(t, p):
-    img = grade(view(SHOP, Cam(156, 252, 142, 290), p), **LIGHT)
-    img = lamp_breathe(img, t, 152 - (156 - 142) * p + 14, 22 - 38 * p + 16, 30)
-    motes(img, t, 150, 40, 260)
+    w = shimmer(SHOP, WIN_WATER, t, 120, 0.8)
+    img = depth_view(w, 150 - 4 * p, 252 + 30 * p, 10 * p - 5)
+    img = grade(img, **LIGHT)
+    img = lamp_light(img, t, 160, 40 - 30 * p, seed=0)
+    motes(img, t, 155, 40, 260)
     img = read_band(img, 84, 156)
-    lines(img, ["What if we started making", "our own fishing tackle?"], 112, t, [0.25, 0.25])
+    lines(img, ["Should we make our own", "steelhead beads?"], 112, t, [0.25, 0.25])
     return img
 
 
-# ---- S2 the beads: slow lateral move across the macro
+# ---- S2 the beads (macro)
 def s2(t, p):
-    img = grade(view(BEADS, Cam(148, 266, 160, 270), p), sat=1.0, shadow=(20, 12, 18), light=(255, 214, 160), amt=0.10, levels=24)
+    img = depth_view(BEADS, 150 + 6 * p, 268, 14 * p - 7, near=1.2)
+    img = grade(img, sat=1.0, shadow=(20, 12, 18), light=(255, 214, 160), amt=0.10, levels=24)
+    img = lamp_light(img, 3 + t, 150, 10, r=110, seed=1)
+    img = glints(img, t)
     img = read_band(img, 70, 156, strength=0.55)
-    lines(img, ["Starting with", "something simple."], 88, t, [0.2, 0.2])
-    text(img, "Steelhead beads.", 130, 18, GOLD, ease((t - 1.1) / 0.45))
+    lines(img, ["We've been thinking", "about it for a while."], 88, t, [0.2, 0.2])
+    text(img, "Starting simple.", 130, 17, GOLD, ease((t - 1.2) / 0.45))
     return img
 
 
-# ---- S3 the process: push in on mould, injector, colourant
+# ---- S3 the process
 def s3(t, p):
-    img = grade(view(MAKE, Cam(144, 262, 156, 286), p), **LIGHT)
-    img = lamp_breathe(img, t, 110, 30, 28)
+    img = depth_view(MAKE, 148 + 6 * p, 270 + 10 * p, 12 * p - 6)
+    img = grade(img, **LIGHT)
+    img = lamp_light(img, 6 + t, 84, 40, seed=2)
+    img = glints(img, t, 236, 3)
     img = read_band(img, 80, 186, strength=0.55)
-    lines(img, ["Made in-house.", "Developed through", "trial and error.", "Tested on our local rivers."],
-          100, t, [0.2, 1.2, 1.2, 2.2])
+    lines(img, ["Here's the plan:", "Make them in-house.", "Learn by trial and error.", "Test them on local rivers."],
+          100, t, [0.2, 0.9, 1.7, 2.5], cols=[GOLD, CREAM, CREAM, CREAM])
     if t > 3.5:                                                          # dissolve to the river
         img = Image.blend(img, s4(0.0, 0.0), ease((t - 3.5) / 0.5))
     return img
@@ -134,30 +191,35 @@ def s3(t, p):
 # ---- S4 / S5 the river
 _ra = np.asarray(RIVER).astype(np.int16)
 WATER = (_ra[..., 2] > _ra[..., 0] + 6) & (np.arange(PH)[:, None] > 250) & (np.arange(PW)[None, :] > 120)
+_lum = _ra[..., :3].mean(-1)
+GRASS = (np.arange(PH)[:, None] > 400) & (_lum < 90)                     # foreground grass along the bottom
 
 
-def river_frame(T, cam, p):
-    """The river plate with life: shimmering water (rows of the water only, nudged sideways)
-    and a few birds crossing the sky."""
-    a = np.asarray(RIVER).copy()
-    src = np.asarray(RIVER)
-    for y in range(250, PH):
-        row = WATER[y]
+def sway_grass(world, T):
+    """Grass stirring in the evening air: bottom rows of the dark grass only, offset by a slow
+    wave that grows toward the bottom of the frame."""
+    a = np.asarray(world).copy()
+    src = np.asarray(world)
+    for y in range(400, PH):
+        row = GRASS[y]
         if row.any():
-            sh = int(round(np.sin(T * 1.6 + y * 0.45) * (0.6 + (y - 250) / 200)))
+            sh = int(round(np.sin(T * 1.1 + y * 0.05) * (y - 400) / 60))
             if sh:
-                moved = np.roll(src[y], sh, axis=0)
-                a[y, row] = moved[row]
-    w = Image.fromarray(a)
+                a[y, row] = np.roll(src[y], sh, axis=0)[row]
+    return Image.fromarray(a)
+
+
+def river_frame(T, cx, cy, par):
+    w = sway_grass(shimmer(RIVER, WATER, T, 250), T)
     birds(w, 1.0 + T * 0.12, 150, 170, n=5, dark=(40, 28, 44))
-    return grade(view(w, cam, p), sat=0.95, shadow=(20, 12, 30), light=(255, 196, 140), amt=0.12, levels=24)
+    return grade(depth_view(w, cx, cy, par), sat=0.95, shadow=(20, 12, 30), light=(255, 196, 140), amt=0.12, levels=24)
 
 
 def s4(t, p):
-    img = read_band(river_frame(10 + t, Cam(150, 262, 150, 280), p), 86, 178, strength=0.5)
-    text(img, "But we want your input.", 112, 15, CREAM, ease((t - 0.3) / 0.45))
-    text(img, "What makes a good", 140, 17, GOLD, ease((t - 1.4) / 0.45))
-    text(img, "steelhead bead?", 160, 17, GOLD, ease((t - 1.4) / 0.45))
+    img = read_band(river_frame(10 + t, 148 + 4 * p, 268 + 10 * p, 12 * p - 6), 86, 198, strength=0.5)
+    text(img, "We'd love your input.", 108, 15, CREAM, ease((t - 0.3) / 0.45))
+    for i, ln in enumerate(["What would you change", "about the beads", "you fish with?"]):
+        text(img, ln, 136 + i * 20, 17, GOLD, ease((t - 1.3) / 0.45))
     return img
 
 
@@ -169,18 +231,19 @@ LOGO_RGBA = Image.fromarray(np.dstack([_la, _alpha * 255]).astype(np.uint8))
 LOGO_RGBA = LOGO_RGBA.crop(LOGO_RGBA.getbbox())
 LW = 400
 LOGO_S = LOGO_RGBA.resize((LW, int(LOGO_RGBA.height * LW / LOGO_RGBA.width)), Image.LANCZOS)
-LOGO_Y = 440                                                             # screen px
+LOGO_Y = 490                                                             # screen px
 
 
 def s5(t, p):
     T = 15 + t
-    img = river_frame(T, Cam(150, 280, 150, 284), p)
+    img = river_frame(T, 152 + 2 * p, 280 + 4 * p, 6 + 2 * p)
     ov = Image.new("RGBA", img.size)
     d = ImageDraw.Draw(ov)
     for y in range(0, 300):                                              # deepen the sky so the logo sits in it
         d.line([0, y, CW, y], fill=(8, 8, 20, int(150 * (1 - y / 300) ** 1.2 * ease(t / 0.6))))
     img.alpha_composite(ov)
-    text(img, "Help us build it.", 84, 17, CREAM, ease((t - 0.2) / 0.45))
+    text(img, "Let's build them", 80, 17, CREAM, ease((t - 0.2) / 0.45))
+    text(img, "together.", 100, 17, CREAM, ease((t - 0.2) / 0.45))
     y_handle = (LOGO_Y + LOGO_S.height) // UP + 8
     text(img, "@fishwaygear", y_handle, 15, GOLD, ease((t - 0.9) / 0.45))
     full = finish(img)
@@ -280,6 +343,9 @@ NARR_LINES = [((0.10, 2.85), 0.30),     # What if we started making our own fish
               ((15.48, 16.32), 15.60)]  # Help us build it.
 
 
+USE_NARRATION = False   # the approved Brody take was recorded for the v1 copy; re-enable once the new script is voiced
+
+
 def narration():
     v = np.zeros(N, np.float32)
     for (a, b), at in NARR_LINES:
@@ -320,18 +386,20 @@ if __name__ == "__main__":
         sys.exit()
     base = os.path.join(OUT, "_video.mp4")
     render(SHOTS, base, amb)
-    vo = narration()
-    vo = vo / np.abs(vo).max()
+    vo = narration() if USE_NARRATION else np.zeros(N, np.float32)
+    vo = vo / max(1e-9, np.abs(vo).max())
     a_ = amb / np.abs(amb).max()
     m_ = mus / np.abs(mus).max()
     full = vo * 0.9 + duck(a_, vo, 0.3) * 0.35 + duck(m_, vo) * 0.6
     no_music = vo * 0.9 + duck(a_, vo, 0.3) * 0.4
     no_voice = a_ * 0.45 + m_ * 0.75
-    for name, track in [("FINAL", full), ("NO_MUSIC", no_music), ("NO_NARRATION", no_voice)]:
+    versions = [("FINAL", full), ("NO_MUSIC", no_music), ("NO_NARRATION", no_voice)] if USE_NARRATION else \
+        [("FINAL", no_voice), ("NO_MUSIC", a_ * 0.45)]
+    for name, track in versions:
         wav = os.path.join(OUT, name + ".wav")
         write_wav(wav, track)
         mux(base, wav, os.path.join(OUT, f"FISHWAY_LAB_EP01_{name}.mp4"))
         os.remove(wav)
     os.remove(base)
-    finish(s2(2.4, 0.8)).save(os.path.join(OUT, "FISHWAY_LAB_EP01_COVER.jpg"), quality=94)
+    finish(s1(2.4, 0.8)).save(os.path.join(OUT, "FISHWAY_LAB_EP01_COVER.jpg"), quality=94)
     print("done", DUR)
