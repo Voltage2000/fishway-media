@@ -44,7 +44,7 @@ def trail_x(z):
     return 1.3 * np.sin(z / 15.0) + 0.25 * np.sin(z / 4.3)
 
 
-RIVER = (15.5, 22.0)                          # the river crosses ahead of the trail (z range)
+RIVER = (13.0, 20.0)                          # the river crosses ahead of the trail (z range)
 
 
 # ================================================================== shot 1: forest
@@ -173,8 +173,8 @@ def make_forest():
 FOREST = make_forest()
 
 
-@lru_cache(maxsize=6000)
-def scaled(kind, seed, size, w, h, flip, fk):
+@lru_cache(maxsize=1500)
+def _scaled_cached(kind, seed, size, w, h, flip, fk):
     if kind == "tree":
         m = F.tree(size, seed)[0]
     elif kind == "rock":
@@ -191,6 +191,13 @@ def scaled(kind, seed, size, w, h, flip, fk):
         a[..., :3] = a[..., :3] * (1 - fk / 20) + np.array(FOG_F, np.float32) * fk / 20
         im = V.to_img(a)
     return im
+
+
+def scaled(kind, seed, size, w, h, flip, fk):
+    """Small (far) sprites are cached; big near ones are made fresh each frame to keep memory flat."""
+    if w * h <= 120000:
+        return _scaled_cached(kind, seed, size, w, h, flip, fk)
+    return _scaled_cached.__wrapped__(kind, seed, size, w, h, flip, fk)
 
 
 def draw_obj(img, o, cam, t):

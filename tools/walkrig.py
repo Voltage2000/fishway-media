@@ -177,7 +177,7 @@ class WalkRig:
                 k += 1
         return sorted(out)
 
-    def frame(self, phase, proj):
+    def frame(self, phase, proj, arm_angle=None, lean=0):
         L, a, m = self.L, self.a, self.m
         pad_t, pad_b, pad_x = 10, 40, 6
         out = np.zeros((self.H + pad_t + pad_b, self.W + 2 * pad_x, 4), np.uint8)
@@ -242,6 +242,19 @@ class WalkRig:
         # ---- arms: upper arm + forearm, opposite to the legs
         hands = []
         for i, (x0, x1) in enumerate(L["arms"]):
+            if i == 1 and arm_angle is not None:                          # casting arm drawn by the caller
+                y0 = L["shoulder"] + pad_t + bob - lean
+                xs = x0 + pad_x + sway
+                for yy_ in range(y0, min(out.shape[0], L["hand_bottom"] + pad_t + bob + 2)):   # hoodie side fills the gap
+                    src_x = xs - 1
+                    while src_x > xs - 8 and out[yy_, src_x, 3] == 0:
+                        src_x -= 1
+                    if out[yy_, src_x, 3]:
+                        edge = min(out.shape[1], xs + 2 + int(3 * self.s))
+                        out[yy_, xs - 1:edge] = out[yy_, src_x]
+                        out[yy_, edge - 1, :3] = (16, 14, 18)
+                hands.append(("pivot", xs + 2, y0 + int(4 * self.s)))
+                continue
             dz, _, _ = self.foot_dz(phase, 1 - i)
             hz = dz * self.arm_a * 2
             hy = proj.height_y(0.85, hz) - proj.height_y(0.85)
