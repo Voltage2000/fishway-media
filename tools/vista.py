@@ -160,7 +160,7 @@ def broadleaf(r, pal, seed=0, light=(-0.6, -0.8), trunk=(70, 50, 40), clumps=16,
     """Rounded canopy built from overlapping leaf clumps, shaded per clump toward the light, with
     a ragged leafy edge, sky gaps and a trunk. pal: 4 tones dark -> light."""
     rng = np.random.default_rng(seed)
-    W, H = int(r * 2.4), int(r * 2.6)
+    W, H = int(r * 2.8), int(r * 2.8)
     a = np.zeros((H, W, 4), np.uint8)
     cx, cy = W / 2, r * 1.05
     yy, xx = np.mgrid[0:H, 0:W]

@@ -38,3 +38,28 @@ Side and three-quarter frames (cast, hookset, fight) come next. They'll be built
 - Arm swing is small. The rear view hides most of it.
 - Cal's hoodie back is a fairly plain panel.
 - Distant spruce crowns show some horizontal streaking from sprite scaling.
+
+## POC 02 additions
+
+**tools/fwworld.py** is the reusable world engine.
+- **Camera:** handles the projection.
+- **Ground:** painted maps in two detail levels (near and far, mip-mapped) with a water hook.
+- **Trees, branch-mounted crowns:** grown species (white pine, spruce, birch, maple). Every crown hangs off branches drawn from its trunk.
+- **Spruce:** built tier by tier from jagged polygons, which fixes the streaking.
+- **Props:** rocks, logs and bushes.
+- **Scattering:** Poisson-style with a density field (clearings and thickets).
+- **Fog:** distance fog.
+
+**tools/walkrig.py v2:**
+- Thigh and shin with knee bend.
+- Pelvis tilt, and counter-tilting shoulders.
+- Upper arm and forearm.
+- A trailing hem.
+- Brody's pack on a lagging spring, with the gear above it swaying further.
+- Separate styles (CAL_WALK, BRODY_WALK, CAL_WADE).
+
+**Wading:**
+- The depth field rises off the gravel bar.
+- Legs under the surface are tinted, wobbled and faded through the water.
+- Ripple rings, a downstream V-wake and a splash on every heel-strike.
+- Current, sky reflection that increases toward the horizon, and sun glitter on the surface.
