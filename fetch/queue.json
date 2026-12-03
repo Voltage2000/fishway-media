@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/IF6tU8LSGKKKQ8usiTUX/BlOiVi9YqTWzj9SeLSGn/content.mp3?Expires=1796317200&KeyName=assets-cdn-key-1&Signature=_gTxQUHW7Pmp4bDsdmIH1HoAAqA=",
+    "dest": "library/voices/cal_financial_priorities.mp3",
+    "source_page": "ElevenLabs generation (voice: Cal QZ1okeFI43NQd6lXAzQ5, eleven_v4), user account",
+    "licence": "Own asset (ElevenLabs output, user account)",
+    "creator": "FISHWAY"
+  },
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/DcdRIzuTETyvrdLu3LTs/HB5fP0ke5i47LE93vbwf/content.mp3?Expires=1796317200&KeyName=assets-cdn-key-1&Signature=M0PHTaOtjNlpJjqBRWLoXjSP79I=",
+    "dest": "library/voices/brody_financial_priorities.mp3",
+    "source_page": "ElevenLabs generation (voice: Brody 0wN5Myv5laLNGlDoK3At, eleven_v4), user account",
+    "licence": "Own asset (ElevenLabs output, user account)",
+    "creator": "FISHWAY"
+  }
+]
