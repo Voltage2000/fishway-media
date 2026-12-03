@@ -1,0 +1,9 @@
+FINANCIAL PRIORITIES — 12–15 seconds
+Use official master V2 sprites for Cal and Brody, not the generated character concepts. LAB EP01 V6 is a visual reference only: warm detailed backgrounds, compact characters, clear top captions. Preserve grey Cal and broad bearded yellow-jacket Brody. Use existing phone hold, surprised, excited, smirk and arms-crossed poses. New shop and props are concept crops, not validated transparent sprites; remove magenta from props, check centrepin geometry and rescale with nearest-neighbor to the existing pixel grid.
+0–3s: bank alert: Your account balance is below $100.
+3–5s Cal: I really need to stop spending money.
+5–8s sale alert: 20% OFF ALL CENTREPIN REELS.
+8–10s reaction, hard cut to new rod.
+10–13s Brody: I thought you were broke?
+13–15s Cal: I saved 20%. Cut to black.
+Render notifications as text overlays. Use established voices. No forced CTA. 1080x1920, review before publishing.
