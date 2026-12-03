@@ -7,7 +7,8 @@
                 go from shock to a scheming smirk (shing).
  S6  8.80-13.90 HARD CUT: the tackle shop. Cal holds up his new centrepin float rod (price tag
                 still on the reel). Brody: "I thought you were broke?"  Cal, deadpan: "I saved 20%."
- S7 13.90-14.40 Black.
+ S7 13.90-14.20 Black.
+ S8 14.20-15.00 FISHWAY credit: official logo + @fishwaygear on black.
 
 Characters: master sheet sprites only (Brody's frames with the consistent net from tools/netfix).
 Props drawn on the game grid: phone + notifications, the centrepin (drum, ported spool face,
@@ -51,7 +52,8 @@ V = {"stop": raw(CALV, 0.74, 2.98), "saved": raw(CALV, 3.48, 5.30),
      "broke": raw(os.path.join(LIB, "voices", "brody_financial_priorities.mp3"), 0.28, 1.95)}
 AT = {"stop": 2.85, "broke": 10.05, "saved": 12.05}
 CUT = [0.0, 2.70, 5.10, 7.00, 8.80, 13.90]
-DUR = 14.40
+DUR = 15.00
+CREDIT = 14.20                                                           # FISHWAY credit card after the black
 
 
 def speaking(k, T):
@@ -395,9 +397,34 @@ def s7(t, p):
     return Image.new("RGBA", (CW, CH), (0, 0, 0, 255))
 
 
+def official_logo(width):
+    rgb = Image.open(LOGO).convert("RGB")
+    a = np.asarray(rgb).astype(np.float32)
+    bg = np.array(rgb.getpixel((8, 8)), np.float32)
+    al = np.clip((np.sqrt(((a - bg) ** 2).sum(-1)) - 14) / 26, 0, 1)    # official artwork, background keyed only
+    lg = Image.fromarray(np.dstack([a, al * 255]).astype(np.uint8))
+    lg = lg.crop(lg.getbbox())
+    return lg.resize((width, int(lg.height * width / lg.width)), Image.LANCZOS)
+
+
+CREDIT_LOGO = official_logo(560)
+
+
+def s8(t, p):
+    img = Image.new("RGBA", (CW, CH), (0, 0, 0, 255))
+    full = finish(img)
+    y = (CH * UP - CREDIT_LOGO.height) // 2 - 60
+    full.paste(CREDIT_LOGO, ((CW * UP - CREDIT_LOGO.width) // 2, y), CREDIT_LOGO)
+    d = ImageDraw.Draw(full)
+    f = font(15 * UP)
+    w = d.textlength("@fishwaygear", font=f)
+    d.text(((CW * UP - w) / 2, y + CREDIT_LOGO.height + 40), "@fishwaygear", font=f, fill=GOLD)
+    return full
+
+
 SHOTS = [Shot(CUT[1] - CUT[0], s2, "s2"), Shot(CUT[2] - CUT[1], s3, "s3"),
          Shot(CUT[3] - CUT[2], s4, "s4"), Shot(CUT[4] - CUT[3], s5, "s5"), Shot(CUT[5] - CUT[4], s6, "s6"),
-         Shot(DUR - CUT[5], s7, "s7")]
+         Shot(CREDIT - CUT[5], s7, "s7"), Shot(DUR - CREDIT, s8, "s8")]
 
 # ================================================================== audio
 N = int(SR * DUR)
@@ -483,6 +510,7 @@ def sfx():
     put(s, shing(), 8.00)
     put(s, fanfare(), CUT[4] + 0.02)
     s[tt >= CUT[5]] = 0
+    put(s, ding([72, 79], 0.08, 0.08), CREDIT + 0.02)                    # soft chime under the credit
     return s
 
 
