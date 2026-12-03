@@ -1,4 +1,4 @@
-"""FISHWAY - 'Financial Priorities'  (14.4 s, 270x480 game pixels x4 = 1080x1920, 30 fps)
+"""FISHWAY - 'Financial Priorities'  (17.7 s, 270x480 game pixels x4 = 1080x1920, 30 fps)
 
  S2  0.00-2.70  Phone close-up (Cal's hand on it): BANK  "Your account balance is below $100."  (slides in, phone buzzes)
  S3  2.70-5.10  Workshop. Cal: "I really need to stop spending money."
@@ -8,7 +8,7 @@
  S6  8.80-13.90 HARD CUT: the tackle shop. Cal holds up his new centrepin float rod (price tag
                 still on the reel). Brody: "I thought you were broke?"  Cal, deadpan: "I saved 20%."
  S7 13.90-14.20 Black.
- S8 14.20-15.00 FISHWAY credit: official logo + @fishwaygear on black.
+ S8 14.20-17.70 FISHWAY credit (3.5 s): official logo + @fishwaygear on black.
 
 Characters: master sheet sprites only (Brody's frames with the consistent net from tools/netfix).
 Props drawn on the game grid: phone + notifications, the centrepin (drum, ported spool face,
@@ -52,7 +52,7 @@ V = {"stop": raw(CALV, 0.74, 2.98), "saved": raw(CALV, 3.48, 5.30),
      "broke": raw(os.path.join(LIB, "voices", "brody_financial_priorities.mp3"), 0.28, 1.95)}
 AT = {"stop": 2.85, "broke": 10.05, "saved": 12.05}
 CUT = [0.0, 2.70, 5.10, 7.00, 8.80, 13.90]
-DUR = 15.00
+DUR = 17.70
 CREDIT = 14.20                                                           # FISHWAY credit card after the black
 
 
