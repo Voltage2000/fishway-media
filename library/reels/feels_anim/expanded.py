@@ -1194,8 +1194,8 @@ GRASS = [(int(x), float(h), float(ph)) for x, h, ph in zip(np.linspace(-10, 550,
                                                            np.random.default_rng(6).uniform(0, 6.28, 130))]
 
 
-def s15(t):
-    u = ease(t / 2.5)
+def s15(t, u=None):
+    u = ease(t / 2.5) if u is None else u
     zc = P2.EDGE - 0.4
     dist = 1.85 + 1.25 * u
     cam = Camera(x=-0.15 + 0.25 * u, z=zc - dist, h=1.05 + 0.08 * u, f=340, hor=630 + int(20 * u))
