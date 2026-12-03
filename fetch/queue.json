@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/KeKWU1fLTsIcIsG9vqMq/4cUeKlxKAjIofhz3I8WG/content.mp3?Expires=1796324400&KeyName=assets-cdn-key-1&Signature=GuhYFEfQh5Whb1uVASrNFEZyWe8=",
+    "dest": "library/voices/cal_interrogation.mp3",
+    "source_page": "ElevenLabs generation (voice: Cal QZ1okeFI43NQd6lXAzQ5, eleven_v4), user account",
+    "licence": "Own asset (ElevenLabs output, user account)",
+    "creator": "FISHWAY"
+  },
+  {
+    "url": "https://elevenlabsusercontent.com/database/workspace/1f2a699681454dd28fdfcac87cab2497/content_generation/qRGxRm69NyfKp6WFHFnz/u5wegIDyod1gBv21LsEz/content.mp3?Expires=1796324400&KeyName=assets-cdn-key-1&Signature=5mfLxBxYRt-FIP_KMHSj1DqO4To=",
+    "dest": "library/voices/brody_interrogation.mp3",
+    "source_page": "ElevenLabs generation (voice: Brody 0wN5Myv5laLNGlDoK3At, eleven_v4), user account",
+    "licence": "Own asset (ElevenLabs output, user account)",
+    "creator": "FISHWAY"
+  }
+]
