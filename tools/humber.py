@@ -490,6 +490,7 @@ class World(O3.World):
                 kd = np.clip(0.45 + dp[:, None] * 0.6 + dist * 0.004, 0, 0.9)
                 c = bed * (1 - kd) + WCOL * kd
                 fr = float(np.clip(0.15 + (dist - 2) / 14, 0.1, 0.8))
+                fr *= float(np.clip(1 - (cam.h - 2.5) / 22, 0.3, 1))      # steep views from above reflect less
                 xi = np.clip(np.nonzero(water)[0] + ((n2 - 0.5) * 4).astype(int), 0, W - 1)
                 yj = int(np.clip(y + np.sin(y * 0.8 + t * 4) * 1.2 * min(1.0, 30 / max(dist, 1)), 0, H - 1))
                 rr = ra[yj, xi]
