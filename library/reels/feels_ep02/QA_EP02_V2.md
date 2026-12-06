@@ -93,3 +93,34 @@ None of these are claimed as accurate. Before publishing, please compare against
 - `tools/ontario.py`: Humber-at-Old-Mill world for any camera and six times of day. It includes valley walls, the riverbed and gravel bars, the paved trail, water with reflections, the weir, the three-arch bridge, the Tudor Revival inn, and Ontario trees (willow, oak, plus the existing maple, birch and pine).
 - `tools/fparm.py`: articulated first-person arms for any future close-up.
 - `library/environments/ontario/`: PNG previews (bridge face, inn by day and lit, willows, oaks, and the location at dawn, morning, midday, afternoon, golden hour and sunset).
+
+---
+
+# Addendum: V2.1 (32 s), opening with the drive-in and set-up at the tailgate
+
+You chose to extend rather than trim. V2.1 is V2 with a 4 s opening added in front; every V2 shot is unchanged and simply starts 4 s later. The 28 s V2 render is kept.
+
+| File | Notes |
+|---|---|
+| `FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V2_1.mp4` | 32.0 s, 960 frames, 1080×1920, 30 fps, -16.6 LUFS, music-free |
+| `EP02_V2_1_CONTACT_SHEET.png`, `FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V2_1_COVER.png` | 12-frame sheet; the cover is the tailgate frame at 2.9 s |
+| `qa_v2_1_frames/all_00–15.png`, `frame_diffs.json` | All 960 frames reviewed in 16 sheets, plus the difference log |
+
+**New shots**
+- **0.0–2.0 s, drive-in at dawn.** A chase camera follows the pickup up the park access road, with the stone bridge visible at the far end of the valley. The truck swings left into the trailhead lot and rolls into a stall: brake lights, exhaust in the cold air, the crew visible through the rear glass. The title starts here.
+- **2.0–4.0 s, gearing up.** A slow push-in at the tailgate. Cal has his rod rigged with the float and turns to talk, then nods. Brody has his tackle box open on the asphalt, then fist-pumps. The title fades out at 3.9 s.
+- **4.0 s onward:** the trail walk now begins at the curb where the trail leaves the lot, so the drive, set-up and walk link into one continuous route.
+
+**Location note:** the park is at 10 Catherine St and offers free parking, but I could not confirm where the lot sits relative to the bridge. The lot and access road are therefore shown as a generic trailhead lot on the east side, south of the fishing stretch. Painted stalls and curbs are stylised. This is not a claim about the real layout.
+
+**Defects found and fixed in the new shots**
+- Exhaust puffs and the truck's shadow rendered as opaque blobs. PIL replaces pixels instead of blending when drawing semi-transparent shapes on an RGBA image. Fixed with a blending draw helper, which also corrects the soft contact shadows under the characters and at the sunset seats.
+- Adding the southern trees reshuffled the whole forest and hid the bridge in the trail walk. Fixed by giving the new stretch its own tree generator, so the river shots keep their V2 layout exactly.
+- A hard grass rectangle at the lot corner. Fixed with a curb along the lot edge.
+
+**Frame-difference check:**
+- The drive-in median is 10.8, from real camera motion at driving speed through the trees; I checked the sheets and saw no flicker.
+- The tailgate shot shows no spikes.
+- The remaining spikes are the same as in V2, each shifted by +4 s.
+
+**Score: still 87/100.** The opening works and links the route together, but it adds a second face-to-camera beat. The pose changes at the tailgate (Cal idle → talk → nod, Brody box → fist-pump) are single-frame swaps, the same weakness as in the defeat beat.

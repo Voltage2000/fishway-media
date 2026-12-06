@@ -155,7 +155,7 @@ def frame(t):
     sway = np.sin(t * 1.3) * 0.15
     cam = Camera(x=10.4 + sway * 0.1, z=12.5, h=1.6, f=340, hor=300 + int(4 * np.sin(t * 1.1)))
     img = WORLD.render(cam, 4.0 + t, "morning")
-    d = ImageDraw.Draw(img, "RGBA")
+    d = ImageDraw.Draw(lay_w := Image.new("RGBA", img.size))
     # where the line cuts the water: a wake while the fish runs, rings after it's gone
     wx, wy = WATER_PT
     if T_HIT <= t < T_SLACK:
@@ -170,6 +170,7 @@ def frame(t):
         for k in range(2):
             r = 6 + (u + k * 0.25) * 60
             d.ellipse([wx - r, wy - r * 0.22, wx + r, wy + r * 0.22], outline=(236, 244, 240, int(max(0, 200 * (1 - u / 0.9)))))
+    img.alpha_composite(lay_w)
     pts, perp, idx, tip = draw_rod(img, t)
     rc = recoil_at(t)
     # left hand on the rear grip (lower), right hand round the fore grip with the reel stem between the fingers

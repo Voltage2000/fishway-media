@@ -1,4 +1,5 @@
-"""FISHWAY - WHAT FISHING FEELS LIKE  EP02 V2: "...when you get skunked."   28 s, 1080x1920, 30 fps
+"""FISHWAY - WHAT FISHING FEELS LIKE  EP02 V2.1: "...when you get skunked."   32 s, 1080x1920, 30 fps
+(V2.1 = V2 + a 4 s opening: the drive into the park lot and gearing up at the tailgate; V2 28 s render kept.)
 
 V2 correction pass + real-world location. Everything happens on ONE stretch of the Humber River at Old Mill,
 Toronto (Etienne Brule Park), always looking upstream toward the three-arch 1916 Old Mill Bridge
@@ -35,7 +36,7 @@ sys.path.insert(0, os.path.join(ROOT, "reels", "skilltree"))
 sys.path.insert(0, os.path.join(ROOT, "reels", "feels_ep03"))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import skilltree as ST
-from skilltree import V, F, C, P2, E, A, Camera, W, H, S, ease, lerp, grade, front, rod2d
+from skilltree import V, F, C, P2, E, A, X, Camera, W, H, S, ease, lerp, grade, front, rod2d
 from walkrig import WalkRig, Proj
 import ontario as O
 import fparm as FA
@@ -43,14 +44,32 @@ import fwtitle as TT
 import teaser_v2 as TZ
 
 FPS = 30
-DUR = 28.0
+DUR = 32.0
+OPEN = 4.0                                            # the drive-in + tailgate opening added in front of the original cut
 OUT = os.path.join(ROOT, "library", "reels", "feels_ep02")
-SHOTS = [(0.0, 3.6), (3.6, 6.0), (6.0, 7.6), (7.6, 10.6), (10.6, 11.9), (11.9, 13.2), (13.2, 14.6), (14.6, 18.6),
-         (18.6, 24.6), (24.6, 28.0)]
+SHOTS0 = [(0.0, 3.6), (3.6, 6.0), (6.0, 7.6), (7.6, 10.6), (10.6, 11.9), (11.9, 13.2), (13.2, 14.6), (14.6, 18.6),
+          (18.6, 24.6), (24.6, 28.0)]
+SHOTS = [(0.0, 2.0), (2.0, OPEN)] + [(a + OPEN, b + OPEN) for a, b in SHOTS0]
 TITLE = ["what fishing feels like", "when you get skunked."]
 WORLD = O.HumberWorld()
 IDLE_CAL = WalkRig("cal", scale=S, step=0.001, stride_t=1.0, lift=0, bob=0, sway=0, hip_tilt=0, shoulder_tilt=0, arm=0)
 IDLE_BRO = WalkRig("brody", scale=S, step=0.001, stride_t=1.0, lift=0, bob=0, sway=0, hip_tilt=0, shoulder_tilt=0, arm=0)
+
+
+class BlendDraw:
+    """ImageDraw that really blends translucent shapes into an RGBA frame (PIL replaces RGBA pixels instead of
+    blending, which turned soft shadows and exhaust puffs into opaque blobs). Each call composites at once, so
+    drawing order is preserved."""
+
+    def __init__(self, img):
+        self.img = img
+
+    def __getattr__(self, name):
+        def call(*a, **k):
+            lay = Image.new("RGBA", self.img.size)
+            getattr(ImageDraw.Draw(lay), name)(*a, **k)
+            self.img.alpha_composite(lay)
+        return call
 
 
 def pace(t, a, b):
@@ -89,7 +108,7 @@ def cast_shadow(img, spr, ox, foot_y, tod, alpha=90, length=0.35):
         out[r, off:off + al.shape[1], 3] = al[r] * int(alpha * (1 - 0.5 * r / hh))
     out[..., :3] = (24, 18, 14)
     img.alpha_composite(Image.fromarray(out), (int(ox - (pad if shear < 0 else 0)), int(foot_y - 2)))
-    d = ImageDraw.Draw(img, "RGBA")
+    d = BlendDraw(img)
     cx = ox + al.shape[1] / 2
     d.ellipse([cx - al.shape[1] * 0.38, foot_y - 3, cx + al.shape[1] * 0.38, foot_y + 3], fill=(20, 14, 10, 120))
 
@@ -145,7 +164,7 @@ def float_on(img, cam, X_, Z, t, size_k=1.0):
     sz = max(4, 0.16 * cam.f / fz * size_k)
     bob = np.sin(t * 2.6) * 0.6
     E.float_sprite(img, fx, fy + bob, sz, lean=0.04)
-    d = ImageDraw.Draw(img, "RGBA")
+    d = BlendDraw(img)
     for k in range(2):
         age = (t * 0.8 + k / 2) % 1
         r = sz * 0.3 + age * sz * 1.4
@@ -153,13 +172,94 @@ def float_on(img, cam, X_, Z, t, size_k=1.0):
     return fx, fy - sz + bob
 
 
-# ================================================================== 01 optimism: dawn on the trail
 MIST = V.Mist(W, H, 41, (250, 236, 226), 0.45, (470, 640), cell=40, speed=7)
+
+
+# ================================================================== 00 the drive in and the tailgate (dawn)
+TRUCK_STOP = (22.9, -21.6)
+
+
+def truck_path(t):
+    """North up the access road, swing left into the lot, roll into a stall and stop (t in 0..2)."""
+    if t < 1.1:
+        u = t / 1.1
+        return 26.3, -37.0 + 9.5 * u - 1.2 * u * u, 0.0
+    u = pace(t, 1.1, 1.95)
+    x = 26.3 + (TRUCK_STOP[0] - 26.3) * u
+    z = -28.7 + (TRUCK_STOP[1] + 28.7) * (1 - (1 - u) ** 2)
+    steer = -np.sin(np.pi * min(1, u * 1.2)) * 0.7
+    return x, z, steer
+
+
+def draw_truck(img, cam, X_, Z, t, side=0.0, moving=True, tod="dawn"):
+    dist = Z - cam.z
+    if dist < 1:
+        return
+    w = 2.0 * cam.f / dist
+    hs = w / 130
+    heads = [(X.HEAD_CAL.resize((max(1, int(X.HEAD_CAL.width * hs * 0.5)), max(1, int(X.HEAD_CAL.height * hs * 0.5))), Image.NEAREST), 0.3),
+             (X.HEAD_BRO.resize((max(1, int(X.HEAD_BRO.width * hs * 0.5)), max(1, int(X.HEAD_BRO.height * hs * 0.5))), Image.NEAREST), 0.72)] if moving else []
+    tr, gh, ox = C.truck_rear(w, t if moving else 0.0, heads, side=side, speed=1.0 if moving else 0.0)
+    tr = light(tr, t, "cal", tod)
+    bounce = int(round(np.sin(t * 13) * 0.8 + np.sin(t * 5.3) * 0.6)) if moving else 0
+    sx, gy = cam.sx(X_, Z), cam.sy(0, Z)
+    d = BlendDraw(img)
+    d.ellipse([sx - w * 0.62, gy - 4, sx + w * 0.62, gy + 6], fill=(20, 16, 20, 150))
+    d.polygon([(sx - w * 0.5, gy), (sx + w * 0.5, gy), (sx - w * 0.2, gy + w * 0.16), (sx - w * 0.9, gy + w * 0.14)], fill=(20, 16, 20, 45))
+    img.alpha_composite(tr, (int(sx - w / 2 - ox), int(gy - gh + bounce)))
+    for k in range(4):                                                       # exhaust in the cold air
+        age = (t * 1.4 + k / 4) % 1
+        px, py = sx - w * 0.36 - age * 30, gy - 6 - age * 18
+        r = 2 + age * 6
+        d.ellipse([px - r, py - r, px + r, py + r], fill=(200, 190, 196, int(26 * (1 - age))))
+    for xl in (sx - w * 0.44, sx + w * 0.44):                                # brake lights as it rolls into the stall
+        if moving and t > 1.4:
+            d.ellipse([xl - 5, gy - gh * 0.62 - 5, xl + 5, gy - gh * 0.62 + 5], fill=(255, 70, 60, 70))
+    return sx, gy, w, gh
+
+
+def s00a(t):
+    x, z, steer = truck_path(t)
+    cam = Camera(x=x * 0.6 + 26.0 * 0.4 + 0.3, z=z - 4.8, h=2.2, f=340, hor=470)
+    acts = [(z, lambda im: draw_truck(im, cam, x, z, t, side=float(np.clip(steer + (x - cam.x) / 6.0 * 0.4, -1, 1))))]
+    img = WORLD.render(cam, t, "dawn", actors=acts)
+    img.alpha_composite(MIST.layer(t))
+    V.rays(img, (560, 260), [150, 160, 170, 182], 900, 0.03, (255, 220, 180), 24, t)
+    return img
+
+
+def s00b(t):
+    cam = Camera(x=23.15, z=TRUCK_STOP[1] - 4.6 + 0.5 * pace(t, 0, 2.0), h=1.45, f=340, hor=470)   # slow push-in
+    zc = TRUCK_STOP[1] - 0.9                                                 # standing just behind the tailgate
+    def truck(im):
+        draw_truck(im, cam, TRUCK_STOP[0], TRUCK_STOP[1], 2.0 + t, moving=False)
+    def cal(im):                                                            # Cal: rod out of the tube, talking, nods
+        cp = "cal_idle" if t < 0.7 else ("cal_talk_a" if t < 1.45 else "cal_nod")
+        hc = front(im, cam, cp, 21.75, zc, t, key=(255, 214, 190))
+        if cp == "cal_idle" and hc:
+            hx, hy, k = hc
+            rod2d(im, (hx, hy), (hx + 26 * k, hy - 104 * k), line_to=(hx + 28 * k, hy - 40 * k), k=k)
+            E.float_sprite(im, hx + 28 * k, hy - 34 * k, 7)
+    def bro(im):                                                            # Brody: tackle box open on the asphalt, then the fist pump
+        bp = "brody_gear_open" if t < 1.2 else "brody_pump"
+        lift = 6 * np.sin(np.pi * pace(t, 1.2, 1.55)) if bp == "brody_pump" else 0
+        front(im, cam, bp, 24.15, zc - 0.1, t, lift=lift, key=(255, 214, 190))
+    img = WORLD.render(cam, 2.0 + t, "dawn", actors=[(TRUCK_STOP[1], truck), (zc, cal), (zc - 0.1, bro)])
+    img.alpha_composite(MIST.layer(2.0 + t))
+    return img
+
+
+def tx_open(img, T):
+    k = pace(T, 0.15, 0.6) * (1 - pace(T, 3.5, 3.9))
+    return TT.title(img, TITLE, k)
+
+
+# ================================================================== 01 optimism: dawn on the trail
 TRAIL_C = (O.TRAIL_X[0] + O.TRAIL_X[1]) / 2
 
 
 def s01(t):
-    zc = 1.8 + P2.SPEED * t
+    zc = O.LOT[3] + 0.8 + P2.SPEED * t
     cam = Camera(x=TRAIL_C - 0.35 + 0.05 * np.sin(t * 0.8), z=zc - 3.1, h=1.85 + 0.03 * np.sin(t * 0.7), f=340, hor=500)
     acts = [(zc + 0.15, lambda im: walker(im, cam, P2.RIG_BRO, (t / P2.RIG_BRO.stride_t + 0.35) % 1, TRAIL_C + 0.5, zc + 0.15, t, "brody", "dawn")),
             (zc, lambda im: walker(im, cam, P2.RIG_CAL, (t / P2.RIG_CAL.stride_t) % 1, TRAIL_C - 0.45, zc, t, "cal", "dawn", rod=True))]
@@ -206,7 +306,7 @@ def cast_view(t, cam, tod, Xc, Zc, land, t_off=0.0, extra=None):
             float_on(im, cam, land[0] - 0.3 * u, land[1] - 0.4 * u, t)
             age = t + t_off - 2.2
             if age < 0.3:
-                dd = ImageDraw.Draw(im, "RGBA")
+                dd = BlendDraw(im)
                 rr = np.random.default_rng(3)
                 for k in range(10):
                     vx, vy = rr.uniform(-40, 40), rr.uniform(-90, -40)
@@ -242,7 +342,7 @@ def s03(t):
     ImageDraw.Draw(refl).rectangle([sx - size * 0.08, sy + 2, sx + size * 0.08, sy + 2 + size * 0.7], fill=(243, 233, 210, 70))
     img.alpha_composite(refl)
     E.float_sprite(img, sx, sy + bob, size, lean=0.05)
-    d = ImageDraw.Draw(img, "RGBA")
+    d = BlendDraw(img)
     for k in range(3):
         age = (t * 0.8 + k / 3) % 1
         r = size * 0.25 + age * size * 1.6
@@ -580,7 +680,7 @@ def s07(t):
     tod = "sunset"
 
     def gear_and_seats(im):
-        d = ImageDraw.Draw(im, "RGBA")
+        d = BlendDraw(im)
         zc = SEAT_Z
         s_ = cam.f / (zc - cam.z)
         gy = cam.sy(0, zc)
@@ -614,7 +714,7 @@ def s07(t):
             sx = cam.sx(X_, zc)
             im.alpha_composite(fr, (int(sx - fr.width / 2), int(top - fr.height)))
         # gear: Cal's rod laid along the log, tackle box at his feet; Brody's net against his rock, rod propped
-        d = ImageDraw.Draw(im, "RGBA")
+        d = BlendDraw(im)
         d.line([(cam.sx(CAL_SX - 0.7, zc), gy - lh - 1), (cam.sx(CAL_SX - 2.6, zc + 1.2), cam.sy(0.25, zc + 1.2))], fill=(26, 22, 24, 255), width=2)
         bx0, by0 = cam.sx(CAL_SX + 0.62, zc - 0.2), cam.sy(0, zc - 0.2)
         bw, bh = 0.34 * cam.f / (zc - 0.2 - cam.z), 0.16 * cam.f / (zc - 0.2 - cam.z)
@@ -653,10 +753,10 @@ def tx08(img, t):
 
 
 # ================================================================== assembly
-DRAW = [s01, s02, s03, s04, s05a, s05b, s05c, s06, s07, s08]
-TEXT = {0: tx01, 8: tx07, 9: tx08}
+DRAW = [s00a, s00b, s01, s02, s03, s04, s05a, s05b, s05c, s06, s07, s08]
+TEXT = {10: tx07, 11: tx08}
 G = lambda sat, sh, li, amt: dict(sat=sat, shadow=sh, light=li, amt=amt, levels=40)
-GRADES = [G(0.92, (30, 24, 36), (255, 214, 190), 0.12), G(0.95, (26, 28, 30), (255, 238, 210), 0.10),
+GRADES = [G(0.92, (30, 24, 36), (255, 214, 190), 0.12), G(0.92, (30, 24, 36), (255, 214, 190), 0.12), G(0.92, (30, 24, 36), (255, 214, 190), 0.12), G(0.95, (26, 28, 30), (255, 238, 210), 0.10),
           G(0.95, (24, 30, 30), (255, 238, 210), 0.10), G(0.95, (30, 26, 22), (255, 232, 200), 0.08),
           G(0.95, (24, 30, 34), (255, 248, 230), 0.08), G(0.95, (30, 28, 24), (255, 230, 190), 0.10),
           G(0.92, (40, 26, 20), (255, 206, 150), 0.14), G(0.92, (40, 24, 18), (255, 200, 146), 0.14),
@@ -673,11 +773,13 @@ def frame(T):
     img = grade(DRAW[i](t), **GRADES[i]).convert("RGB")
     if i in TEXT:
         img = TEXT[i](img, t)
+    if T < 3.95:
+        img = tx_open(img, T)
     return img.convert("RGB")
 
 
 # ================================================================== sound (music-free master)
-def sound(n, sr):
+def sound_core(n, sr):
     sys.path.insert(0, os.path.join(ROOT, "reels", "feels"))
     import feels as F1
     au = np.zeros(n, np.float32)
@@ -704,7 +806,7 @@ def sound(n, sr):
     seg(0.0, 3.6, F1.river(L(0, 3.6), 1, 0.5) * 0.12 + F1.wind(L(0, 3.6), 2, 0.2) * 0.07)
     for at, sd in [(0.4, 11), (1.5, 12), (2.7, 13)]:
         put(F1.songbird(sd, 0.05), at)
-    for rig, ph, vol in [(P2.RIG_CAL, 0.0, 0.18), (P2.RIG_BRO, 0.35, 0.24)]:
+    for rig, ph, vol in [(P2.RIG_CAL, 0.0, 0.18), (P2.RIG_BRO, 0.35, 0.24)]:   # (01 now starts at the trailhead)
         for k in range(12):
             at = (k * 0.5 - ph % 0.5) * rig.stride_t
             if 0 <= at < 3.55:
@@ -748,10 +850,41 @@ def sound(n, sr):
     return au
 
 
+def sound(n, sr):
+    """Opening (engine, tyres, doors, tailgate, tackle box) + the original 28 s soundtrack shifted by OPEN."""
+    sys.path.insert(0, os.path.join(ROOT, "reels", "feels"))
+    import feels as F1
+    au = np.zeros(n, np.float32)
+    core = sound_core(int(28.0 * sr), sr)
+    i0 = int(OPEN * sr)
+    au[i0:i0 + len(core)] += core[: n - i0]
+    nz, lp = F1._noise, F1.fast_lp
+    tt = np.arange(int(2.0 * sr)) / sr
+    eng = (np.sin(2 * np.pi * (38 + 6 * np.sin(tt * 2)) * tt) * 0.5 + np.sin(2 * np.pi * 76 * tt) * 0.25) * np.clip(1.9 - tt, 0, 1) ** 0.6
+    au[:len(tt)] += eng.astype(np.float32) * 0.08 + lp(nz(len(tt), 801), 3) * 0.08 * np.clip(1.95 - tt, 0, 1)   # engine + tyres
+    m = int(4.0 * sr)
+    au[:m] += (F1.river(m, 802, 0.3) * 0.05 + F1.wind(m, 803, 0.2) * 0.05)[:m]
+    for at, sd in [(0.6, 811), (2.6, 812)]:
+        F1.place(au, F1.songbird(sd, 0.04), at)
+    def hit(at, dur, seed, k, decay, vol, hp=False):
+        mm = int(dur * sr)
+        x = nz(mm, seed)
+        x = (x - lp(x, k)) if hp else lp(x, k)
+        F1.place(au, (x * np.exp(-np.arange(mm) / sr * decay) * vol).astype(np.float32), at)
+    hit(1.96, 0.08, 820, 4, 30, 0.25)                                       # handbrake / stop
+    hit(2.15, 0.12, 821, 3, 25, 0.35)                                       # door thunk
+    hit(2.45, 0.12, 822, 3, 25, 0.32)                                       # second door
+    hit(2.75, 0.18, 823, 6, 18, 0.3, hp=True)                               # tailgate clank
+    for k in range(5):                                                      # tackle box latches and rattle
+        hit(2.9 + k * 0.12, 0.04, 830 + k, 9, 90, 0.12, hp=True)
+    hit(3.3, 0.05, 840, 8, 70, 0.14, hp=True)                               # rod tube cap
+    return au
+
+
 def sheet(path_, ts=None):
-    ts = ts or [1.8, 4.9, 6.8, 9.0, 11.2, 12.5, 14.0, 16.6, 23.2, 27.4]
+    ts = ts or [1.0, 3.0, 5.8, 8.9, 10.8, 13.0, 15.2, 16.5, 18.0, 20.6, 27.2, 31.4]
     th = [frame(T).resize((180, 320), Image.NEAREST) for T in ts]
-    cols = 5
+    cols = 6
     rows = (len(th) + cols - 1) // cols
     sh = Image.new("RGB", (cols * 184 + 4, rows * 324 + 4), (20, 18, 20))
     for k, im in enumerate(th):
@@ -767,9 +900,9 @@ if __name__ == "__main__":
             P2.finish(frame(T)).resize((W, H), Image.NEAREST).save(f"/tmp/e2/v2_{T:05.2f}.png")
         sys.exit()
     if "--sheet" in sys.argv:
-        sheet(os.path.join(OUT, "EP02_V2_CONTACT_SHEET.png"))
+        sheet(os.path.join(OUT, "EP02_V2_1_CONTACT_SHEET.png"))
         sys.exit()
-    frames_dir = "/tmp/e2/v2frames"
+    frames_dir = "/tmp/e2/v21frames"
     os.makedirs(frames_dir, exist_ok=True)
     base = os.path.join(OUT, "_v2.mp4")
     p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W * 2}x{H * 2}",
@@ -787,8 +920,8 @@ if __name__ == "__main__":
     sr = F1.SR
     wav = os.path.join(OUT, "_a2.wav")
     F1.write_wav(wav, sound(int(sr * DUR), sr))
-    F1.loud_mux(base, wav, os.path.join(OUT, "FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V2.mp4"), -16)
+    F1.loud_mux(base, wav, os.path.join(OUT, "FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V2_1.mp4"), -16)
     os.remove(wav); os.remove(base)
-    P2.finish(frame(1.8)).save(os.path.join(OUT, "FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V2_COVER.png"))
-    sheet(os.path.join(OUT, "EP02_V2_CONTACT_SHEET.png"))
+    P2.finish(frame(2.9)).save(os.path.join(OUT, "FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V2_1_COVER.png"))
+    sheet(os.path.join(OUT, "EP02_V2_1_CONTACT_SHEET.png"))
     print("done")

@@ -37,7 +37,9 @@ TRAIL_X = (23.6, 26.2)                 # paved park trail on the east side, runn
 SLOPE_E, SLOPE_W = 28.5, -22.0         # where the valley walls start
 BRIDGE_Z, BRIDGE_D = 74.0, 9.0         # downstream face of the bridge, deck width
 WEIR_Z = 96.0
-Z0, Z1 = -6.0, 150.0
+Z0, Z1 = -42.0, 150.0
+LOT = (17.5, 28.3, -27.0, -13.0)          # trailhead parking lot on the east side (x0, x1, z0, z1)
+ROAD_X = (24.4, 28.2)                     # access road running south from the lot
 FOG = {"dawn": (214, 196, 196), "morning": (206, 214, 206), "midday": (204, 216, 214), "afternoon": (214, 210, 186),
        "golden": (230, 196, 150), "sunset": (214, 150, 120)}
 
@@ -178,7 +180,7 @@ def _make_trees():
     out = []
     for side in (1, -1):
         for i in range(420):
-            Z = rng.uniform(Z0 + 2, Z1)
+            Z = rng.uniform(-4.0, Z1)
             if side > 0:
                 X = rng.uniform(SLOPE_E - 6, SLOPE_E + 34)
                 if TRAIL_X[0] - 1.2 < X < TRAIL_X[1] + 1.2:             # keep the trail clear
@@ -189,6 +191,8 @@ def _make_trees():
                 continue
             if side < 0 and BRIDGE_Z - 26 < Z < BRIDGE_Z - 4 and -44 < X < -24:   # the Old Mill's grounds
                 continue
+            if side > 0 and Z < LOT[3] + 1 and X < SLOPE_E + 1.5:              # keep the lot and access road clear
+                continue
             r = rng.random()
             high = abs(X) > 36
             kind = ("oak" if r < 0.45 else "maple" if r < 0.8 else "pine") if high else \
@@ -196,11 +200,29 @@ def _make_trees():
             out.append((Z, X, slope_y(X), kind, int(rng.integers(0, 14)), rng.random() < 0.5))
     for side in (1, -1):                                                 # willows along both water edges
         for i in range(34):
-            Z = rng.uniform(Z0 + 6, Z1)
+            Z = rng.uniform(0.0, Z1)
             if BRIDGE_Z - 4 < Z < BRIDGE_Z + BRIDGE_D + 2:
                 continue
             X = (BAR_E[1] + rng.uniform(0.5, 3.5)) if side > 0 else (BAR_W[0] - rng.uniform(0.3, 3))
+            if side > 0 and Z < LOT[3] + 1:
+                continue
             out.append((Z, X, 0.0, "willow", int(rng.integers(0, 10)), rng.random() < 0.5))
+    # the southern stretch by the parking lot and access road (separate stream, so the river layout is unchanged)
+    rs = np.random.default_rng(1013)
+    for side in (1, -1):
+        for i in range(110):
+            Z = rs.uniform(Z0 + 2, -4.0)
+            X = rs.uniform(SLOPE_E + 0.5, SLOPE_E + 34) if side > 0 else rs.uniform(SLOPE_W - 34, SLOPE_W + 3)
+            r = rs.random()
+            kind = "oak" if r < 0.4 else "maple" if r < 0.75 else "birch" if r < 0.88 else "pine"
+            out.append((Z, X, slope_y(X), kind, int(rs.integers(0, 14)), rs.random() < 0.5))
+        for i in range(8):
+            Z = rs.uniform(Z0 + 6, -2.0)
+            if side > 0:
+                X = rs.uniform(14.5, 16.8)                            # willows between the river and the lot
+            else:
+                X = BAR_W[0] - rs.uniform(0.3, 3)
+            out.append((Z, X, 0.0, "willow", int(rs.integers(0, 10)), rs.random() < 0.5))
     return out
 
 
@@ -387,7 +409,7 @@ FPPM, NPPM, UPPM = 16, 60, 140
 NX = (4.0, 29.0)
 NZ = (Z0, 46.0)
 UX = (8.0, 20.0)                      # ultra-detail strip where the characters and low cameras work
-UZ = (Z0, 50.0)
+UZ = (-30.0, 50.0)
 
 
 def _classify(X, Z):
@@ -398,6 +420,10 @@ def _classify(X, Z):
     c[(X >= BAR_W[0]) & (X < BAR_W[1])] = 2
     c[(X >= TRAIL_X[0]) & (X < TRAIL_X[1])] = 4
     c[(X > SLOPE_E) | (X < SLOPE_W)] = 5
+    lot = (X >= LOT[0]) & (X < LOT[1]) & (Z >= LOT[2]) & (Z < LOT[3])
+    road = (X >= ROAD_X[0]) & (X < ROAD_X[1]) & (Z < LOT[2])
+    c[lot | road] = 6
+    c[(Z < LOT[2]) & (X > ROAD_X[1]) & (X <= SLOPE_E)] = 3
     return c
 
 
@@ -416,8 +442,14 @@ def _paint(w, h, ppm, x0, z0, seed, near=False):
     grass = np.stack([78 + 26 * n1, 104 + 30 * n1, 48 + 14 * n1], -1)
     asphalt = np.stack([86 + 10 * n2, 86 + 10 * n2, 90 + 10 * n2], -1)
     floor = np.stack([60 + 20 * n1, 56 + 18 * n1, 40 + 12 * n1], -1)
-    for k, c in ((0, bed), (1, shale), (2, shale), (3, grass), (4, asphalt), (5, floor)):
+    lotc = np.stack([78 + 12 * n2 + 6 * n1, 78 + 12 * n2 + 6 * n1, 82 + 12 * n2 + 6 * n1], -1)
+    for k, c in ((0, bed), (1, shale), (2, shale), (3, grass), (4, asphalt), (5, floor), (6, lotc)):
         out[cls == k] = c[cls == k]
+    # painted parking stalls (white lines along Z, 2.7 m apart) and a curb along the lot edge
+    stall = (cls == 6) & (Z > LOT[2] + 4) & (Z < LOT[2] + 9.5) & (np.abs(((X - LOT[0]) % 2.7)) < 0.07) & (X < ROAD_X[0] - 0.3)
+    out[stall] = np.array([214, 214, 206])
+    curb = (cls == 6) & ((np.abs(Z - LOT[3]) < 0.12) | (np.abs(X - LOT[0]) < 0.12) | ((np.abs(Z - LOT[2]) < 0.12) & (X < ROAD_X[0])))
+    out[curb] = np.array([170, 168, 160])
     # trail edges (worn verge) and a faded paint line is NOT used (unverified for this section)
     edge = (np.abs(Xe - TRAIL_X[0]) < 0.12) | (np.abs(Xe - TRAIL_X[1]) < 0.12)
     out[edge] = out[edge] * 0.8 + np.array([150, 140, 110]) * 0.2
