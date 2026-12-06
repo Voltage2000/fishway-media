@@ -60,3 +60,15 @@
   - The slogan "LESS SEARCHING. MORE FISHING." and the handle @fishwaygear follow below it, using the same layout and type as the approved EP01 end card.
   - A rolled D-major piano chord plays when the logo lands; room tone holds under the card, and the picture dips softly to dark at the end.
 - **Re-render:** only frames 933–1109.
+
+## V3.2 (6 Dec 2026, 00:50): `FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V3_2.mp4`
+
+- **Runtime:** 40.8 s (1,223 frames), 41.9 MB, −16.5 LUFS.
+- **Shot length:** shots 00–07 run 25% longer. Each keeps all of its V3 action, then plays on in real time; nothing is slowed down. Each extension carries matching room tone.
+- **Removed:** the EP03 teaser and the old logo end card.
+- **New end card:** the drone-out over the Humber, 5 s (35.8–40.8 s).
+  - The logo fades in at +1.4 s, then "NEXT: THE ONE THAT GOT AWAY" and "Follow for the next cast."
+  - "LESS SEARCHING. MORE FISHING." and @fishwaygear follow.
+  - A rolled piano chord plays when the logo lands, then a soft fade.
+- **Re-render:** only 365 new frames (the shot extensions plus the branded drone shot). Every other frame is reused from V3.
+- **Previous versions:** V3 (37 s) and V3.1 (42 s) are kept unchanged.
