@@ -61,7 +61,7 @@
   - A rolled D-major piano chord plays when the logo lands; room tone holds under the card, and the picture dips softly to dark at the end.
 - **Re-render:** only frames 933–1109.
 
-## V3.2 (6 Dec 2026, 00:50): `FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V3_2.mp4`
+## V3.2 (6 Dec 2026, 00:50; drone end card lengthened to 8 s at 01:00, total 43.8 s): `FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V3_2.mp4`
 
 - **Runtime:** 40.8 s (1,223 frames), 41.9 MB, −16.5 LUFS.
 - **Shot length:** shots 00–07 run 25% longer. Each keeps all of its V3 action, then plays on in real time; nothing is slowed down. Each extension carries matching room tone.

@@ -16,9 +16,10 @@ import ep02_v3 as V3
 import drone_v3 as DR
 sys.argv = sys.argv_saved
 from ep02_v3 import EV, P2, W, H, pace, grade, Hm
+DR.LEN = 6.5                                                          # slower climb, then the move settles and the card holds
 
-FPS, STRETCH, END = 30, 1.25, 5.0
-V3FR, EXT, DRF = "/tmp/e2/v3frames", "/tmp/e2/v32ext", "/tmp/e2/v32drone"
+FPS, STRETCH, END = 30, 1.25, 8.0
+V3FR, EXT, DRF = "/tmp/e2/v3frames", "/tmp/e2/v32ext", "/tmp/e2/v32drone8"
 OUT = V3.OUT
 SHOTS = V3.SHOTS[:10]                                                # arrival .. sunset (teaser dropped)
 
@@ -54,7 +55,7 @@ def shot_frame(i, t):
 
 def drone_frame(t):
     img = DR.frame(t).convert("RGBA")
-    k = pace(t, 1.4, 2.2)                                             # official logo (unchanged artwork, scaled only)
+    k = pace(t, 2.0, 2.8)                                             # official logo (unchanged artwork, scaled only)
     if k > 0:
         y0 = int(96 - (1 - k) * 10)
         sh = Image.new("RGBA", img.size)
@@ -63,10 +64,10 @@ def drone_frame(t):
         lg = np.array(V3.LOGO)
         lg[..., 3] = (lg[..., 3] * k).astype(np.uint8)
         img.alpha_composite(Image.fromarray(lg), (int(W / 2 - 110), y0))
-    img = EV.TT.next_card(img, pace(t, 2.1, 2.4), pace(t, 2.5, 2.8), y=342).convert("RGBA")
-    img = V3._text(img, V3.SLOGAN, 470, 21, (255, 244, 226), pace(t, 2.9, 3.4))
-    img = V3._text(img, V3.HANDLE, 506, 19, (255, 200, 120), pace(t, 3.2, 3.7))
-    fade = pace(t, END - 0.5, END)
+    img = EV.TT.next_card(img, pace(t, 2.7, 3.0), pace(t, 3.1, 3.4), y=342).convert("RGBA")
+    img = V3._text(img, V3.SLOGAN, 470, 21, (255, 244, 226), pace(t, 3.5, 4.0))
+    img = V3._text(img, V3.HANDLE, 506, 19, (255, 200, 120), pace(t, 3.8, 4.3))
+    fade = pace(t, END - 0.7, END)
     if fade > 0:
         img = Image.blend(img.convert("RGBA"), Image.new("RGBA", img.size, (8, 6, 10, 255)), fade * 0.6)
     return img.convert("RGB")
@@ -91,10 +92,10 @@ def sound(sr):
     n = int(END * sr)
     tail = (F1.river(n, 991, 0.25) * 0.04 + F1.wind(n, 992, 0.3) * 0.05 + F1.crickets(n, 993, 0.4) * 0.025)[:n].astype(np.float32)
     tail *= np.linspace(1, 0.15, n).astype(np.float32)
-    at = 1.4
+    at = 2.0
     for k, m in enumerate([50, 57, 62, 66, 69, 74]):
-        F1.place(tail, F1.piano(F1.hz(m), 3.4, 0.05 if m > 55 else 0.07), at + k * 0.09)
-    F1.place(tail, F1.pad([F1.hz(m) for m in (62, 66, 69)], 3.5, 0.016), at)
+        F1.place(tail, F1.piano(F1.hz(m), 5.0, 0.05 if m > 55 else 0.07), at + k * 0.09)
+    F1.place(tail, F1.pad([F1.hz(m) for m in (62, 66, 69)], 5.5, 0.016), at)
     return np.concatenate(parts + [tail])
 
 
