@@ -1,7 +1,7 @@
 # EP02 V3 QA: "What fishing feels like... when you get skunked."
 
 - **File:** `FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V3.mp4`
-- **Format:** 32.0 s, 1080×1920, 30 fps, 45.1 MB
+- **Format:** 37.0 s, 1080×1920, 30 fps, 47.4 MB (end card extended; see the last section)
 - **Loudness:** −16.5 LUFS integrated, LRA 4.9 LU
 - **Code:** `reels/feels_ep02/ep02_v3.py`, on the approved final look (`tools/humber.py`) and the shared map (`tools/ontario3.py`)
 - **Approval:** owner approved the four final-look previews on 5 Dec 2026, 22:09 (Toronto time)
@@ -49,3 +49,14 @@
   - `fparm.py`, used for Cal's hands in the EP03 teaser, is unchanged.
 - **Defeat (18.6–22.6 s):** removed the rod that floated beside Brody. His net stays strapped to his pack.
 - **Re-render:** only these 210 frames, then a full re-encode (32.0 s, 45.1 MB).
+
+## Longer end card (5 Dec 2026, 23:40)
+
+- **Runtime:** now 37.0 s (was 32.0 s), 47.4 MB, −16.5 LUFS.
+- **28.6–31.1 s:** EP03 footage, unchanged.
+- **31.1–37.0 s:** about 5.9 s of end card over the dimmed last teaser frame:
+  - "NEXT: THE ONE THAT GOT AWAY" and "Follow for the next cast."
+  - The official logo (`library/brand/FISHWAY_logo_official.jpg`, unchanged, scaled only) fades in at 32.4 s.
+  - The slogan "LESS SEARCHING. MORE FISHING." and the handle @fishwaygear follow below it, using the same layout and type as the approved EP01 end card.
+  - A rolled D-major piano chord plays when the logo lands; room tone holds under the card, and the picture dips softly to dark at the end.
+- **Re-render:** only frames 933–1109.

@@ -39,7 +39,7 @@ import ontario3 as O3
 from walkrig import Proj
 from crewlook import grade
 
-W, H, FPS, DUR = EV.W, EV.H, 30, 32.0
+W, H, FPS, DUR = EV.W, EV.H, 30, 37.0
 OUT = os.path.join(ROOT, "library", "reels", "feels_ep02")
 FR = "/tmp/e2/v3frames"
 R = math.radians
@@ -256,7 +256,7 @@ def s07(t):
 
 # ================================================================== timeline
 SHOTS = [(0.0, 4.0), (4.0, 7.6), (7.6, 10.0), (10.0, 11.6), (11.6, 14.6), (14.6, 15.9), (15.9, 17.2), (17.2, 18.6),
-         (18.6, 22.6), (22.6, 28.6), (28.6, 32.0)]
+         (18.6, 22.6), (22.6, 28.6), (28.6, 37.0)]
 DRAW = [s00, s01, EV.s02, EV.s03, EV.s04, s05a, EV.s05b, EV.s05c, s06, s07, EV.s08]
 TODS = ["morning"] * 9 + ["sunset", "morning"]
 TEXT = {9: EV.tx07, 10: EV.tx08}
@@ -310,7 +310,7 @@ def sound(n, sr):
 
 
 def contact_sheet(path_):
-    ts = [0.6, 3.0, 5.0, 7.0, 8.6, 10.8, 13.0, 15.2, 16.4, 18.0, 20.0, 22.0, 24.0, 26.5, 29.4, 31.4]
+    ts = [0.6, 3.0, 5.0, 7.0, 8.6, 10.8, 13.0, 15.2, 16.4, 18.0, 20.0, 24.0, 26.5, 29.4, 32.0, 35.5]
     th = [Image.open(os.path.join(FR, f"f{int(round(T * FPS)):04d}.png")).resize((180, 320), Image.NEAREST) for T in ts]
     sh = Image.new("RGB", (180 * 8 + 9 * 6, 320 * 2 + 3 * 6), (14, 14, 18))
     for k, im in enumerate(th):
@@ -366,6 +366,81 @@ def s04(t):
 
 
 DRAW[4] = s04
+
+
+# ================================================================== longer end card: NEXT + CTA, then logo, slogan, handle
+from PIL import ImageFont
+T8_CUT = EV.T8_CUT                                                    # 2.5 s of EP03 footage, then the card holds ~5.9 s
+LOGO = Image.open(os.path.join(ROOT, "library", "brand", "FISHWAY_logo_official.jpg")).convert("RGBA").resize((220, 220), Image.LANCZOS)
+SLOGAN, HANDLE = "LESS SEARCHING. MORE FISHING.", "@fishwaygear"
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+_BG = {}
+
+
+def s08(t):
+    if t < T8_CUT:
+        return TZ.frame(t)
+    if "bg" not in _BG:                                               # the last teaser frame, dimmed, held under the card
+        im = TZ.frame(T8_CUT - 1 / 30)
+        _BG["bg"] = np.asarray(im.convert("RGB")).astype(np.float32)
+    a = _BG["bg"] * (0.42 - 0.1 * pace(t, T8_CUT + 2.5, T8_CUT + 4.0))
+    return Hm.V.to_img(a).convert("RGBA")
+
+
+def _text(img, s_, y, size, col, k):
+    if k <= 0:
+        return img
+    lay = Image.new("RGBA", img.size)
+    d = ImageDraw.Draw(lay)
+    d.fontmode = "1"
+    f = ImageFont.truetype(FONT, size)
+    x = int((W - d.textlength(s_, font=f)) / 2)
+    for dx, dy in ((2, 3), (1, 2), (-1, 1), (1, 0)):
+        d.text((x + dx, y + dy), s_, font=f, fill=(20, 14, 10, int(255 * k)))
+    d.text((x, y), s_, font=f, fill=col + (int(255 * k),))
+    img = img.convert("RGBA")
+    img.alpha_composite(lay)
+    return img
+
+
+def tx08(img, t):
+    img = EV.TT.next_card(img, pace(t, T8_CUT, T8_CUT + 0.2), pace(t, T8_CUT + 0.35, T8_CUT + 0.55), y=380).convert("RGBA")
+    k = pace(t, T8_CUT + 1.3, T8_CUT + 2.2)                           # official logo (unchanged artwork, scaled only)
+    if k > 0:
+        y0 = int(118 - (1 - k) * 10)
+        sh = Image.new("RGBA", img.size)
+        ImageDraw.Draw(sh).rectangle([W / 2 - 110 + 6, y0 + 8, W / 2 + 110 + 6, y0 + 220 + 8], fill=(10, 6, 8, int(110 * k)))
+        img.alpha_composite(sh)
+        lg = np.array(LOGO)
+        lg[..., 3] = (lg[..., 3] * k).astype(np.uint8)
+        img.alpha_composite(Image.fromarray(lg), (int(W / 2 - 110), y0))
+    img = _text(img, SLOGAN, 532, 21, (255, 244, 226), pace(t, T8_CUT + 2.1, T8_CUT + 2.7))
+    img = _text(img, HANDLE, 568, 19, (255, 200, 120), pace(t, T8_CUT + 2.6, T8_CUT + 3.2))
+    fade = pace(t, 8.4 - 0.6, 8.4)                                    # soft dip at the very end
+    if fade > 0:
+        img = Image.blend(img.convert("RGBA"), Image.new("RGBA", img.size, (8, 6, 10, 255)), fade * 0.6)
+    return img.convert("RGB")
+
+
+DRAW[10] = s08
+TEXT[10] = tx08
+_sound_32 = sound
+
+
+def sound(n, sr):
+    """V3 soundtrack (first 32 s) + room tone held under the card + a rolled D-major chord when the logo lands."""
+    sys.path.insert(0, os.path.join(ROOT, "reels", "feels"))
+    import feels as F1
+    base = _sound_32(int(32.0 * sr), sr)
+    au = np.zeros(n, np.float32)
+    au[:len(base)] += base
+    tail = n - int(31.0 * sr)
+    au[int(31.0 * sr):] += (F1.river(tail, 902, 0.25) * 0.035 + F1.wind(tail, 903, 0.2) * 0.03)[:tail] * np.linspace(1, 0.2, tail)
+    at = 28.6 + T8_CUT + 1.3
+    for k, m in enumerate([50, 57, 62, 66, 69, 74]):
+        F1.place(au, F1.piano(F1.hz(m), 4.2, 0.05 if m > 55 else 0.07), at + k * 0.09)
+    F1.place(au, F1.pad([F1.hz(m) for m in (62, 66, 69)], 4.6, 0.016), at)
+    return au
 
 
 if __name__ == "__main__":
