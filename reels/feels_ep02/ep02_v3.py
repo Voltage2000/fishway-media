@@ -125,12 +125,7 @@ def s00(t):
         front(lay, Shim(cam, 71.0, zc - 0.1), bp, 71.0, zc - 0.1, t, lift=lift, key=(255, 214, 190))
         bb = lay.getbbox()
         im.alpha_composite(lay)
-        if bb and bp == "brody_gear_open":                               # net strapped to the pack (crouched, pack left)
-            w_, h_ = bb[2] - bb[0], bb[3] - bb[1]
-            C.landing_net(im, (bb[0] + w_ * 0.10, bb[1] - h_ * 0.06), h_ * 0.13, h_ * 0.045, (bb[0] + w_ * 0.26, bb[1] + h_ * 0.42), sag=0.45, t=0.0)
-        elif bb:                                                       # standing: hoop above the shoulder from behind
-            w_, h_ = bb[2] - bb[0], bb[3] - bb[1]
-            C.landing_net(im, (bb[0] + w_ * 0.82, bb[1] + h_ * 0.02), h_ * 0.10, h_ * 0.035, (bb[0] + w_ * 0.70, bb[1] + h_ * 0.30), sag=0.3, t=0.0)
+        # standing poses: the canonical art already carries the net on his pack, so nothing is added
 
     acts = [((TX, TZ_), truck), ((69.35, zc), cal), ((71.0, zc - 0.1), bro)]
     return WORLD.render(cam, 3.0 + t, tod, actors=acts)
@@ -170,11 +165,7 @@ def s06(t):
         slump = 2 if 1.4 < t < 3.0 else 0
         lay = Image.new("RGBA", im.size)
         front(lay, cam, bp, BX, BZ, t, lift=-slump, key=key)
-        bb = lay.getbbox()
-        if bb:                                                        # net hoop peeking over his shoulder from the pack
-            w_, h_ = bb[2] - bb[0], bb[3] - bb[1]
-            C.landing_net(im, (bb[0] + w_ * 0.84, bb[1] + h_ * 0.03), h_ * 0.10, h_ * 0.035, (bb[0] + w_ * 0.72, bb[1] + h_ * 0.32), sag=0.3, t=0.0)
-        im.alpha_composite(lay)
+        im.alpha_composite(lay)                                       # canonical art already shows the net on his pack
 
     def cal(im):
         cp = "cal_idle" if t < 1.9 else ("cal_nod" if t < 2.4 else "cal_point")

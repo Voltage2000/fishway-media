@@ -72,3 +72,10 @@
   - A rolled piano chord plays when the logo lands, then a soft fade.
 - **Re-render:** only 365 new frames (the shot extensions plus the branded drone shot). Every other frame is reused from V3.
 - **Previous versions:** V3 (37 s) and V3.1 (42 s) are kept unchanged.
+
+## Brody's gear fix (6 Dec 2026, 01:20)
+
+- **Problem:** Brody's standing art already includes his net on the pack. The extra scene-drawn net doubled it in the arrival fist-pump and in the defeat shot, with a hoop floating over his head and a handle across his face.
+- **Fix:** the extra net is removed from every front-facing Brody pose, including the crouch at the truck. Those shots now use his original art only.
+- **Unchanged:** the extra net stays only where his art shows no net: the rear walk and the seated sunset.
+- **Re-render:** only the arrival and defeat frames.
