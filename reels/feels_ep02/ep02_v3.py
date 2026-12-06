@@ -205,6 +205,51 @@ def s06(t):
 SX, SCZ, SBZ = 17.3, 45.9, 44.2
 
 
+def _seats_at(im, cam, t):
+    """Cal's log and Brody's rock with both seated, for any camera (sunset shot and drone-out)."""
+    tod = "sunset"
+    laugh = 1 if (2.4 < t < 3.3 and int(t * 10) % 2 == 0) else 0
+    turn_c = 2 if 1.6 < t < 3.6 else -1
+    turn_b = -2 if 2.0 < t < 3.4 else 0
+    for who, Z_, spr, ph, hr, kind, turn in (("cal", SCZ, E.CAL_SEAT, 0.0, int(56 * S), "log", turn_c),
+                                             ("brody", SBZ, E.BRO_SEAT, 0.4, int(68 * S), "rock", turn_b)):
+        sx, gy, dd = cam.proj(SX, 0, Z_)
+        sx, gy, dd = float(sx), float(gy), float(dd)
+        if dd < 0.5:
+            continue
+        s_ = cam.f / dd
+        d = EV.BlendDraw(im)
+        if kind == "log":
+            lx0, lx1, lh = sx - 0.7 * s_, sx + 0.6 * s_, 0.34 * s_
+            d.ellipse([lx0 - 4, gy - 3, lx1 + 10, gy + 6], fill=(30, 16, 14, 150))
+            d.rounded_rectangle([lx0, gy - lh, lx1, gy], max(1, int(lh / 2)), fill=(98, 70, 56, 255), outline=(36, 22, 20, 255))
+            d.line([(lx0 + 3, gy - lh + 1), (lx1 - 3, gy - lh + 1)], fill=(255, 176, 120, 255))
+            for i in range(max(1, int(lx1 - lx0) // 7)):
+                x = lx0 + 5 + i * 7
+                d.line([(x, gy - lh + 4), (x + 4, gy - lh + 5)], fill=(66, 44, 36, 255))
+            top = gy - lh + 2
+        else:
+            rx0, rx1, rh = sx - 0.42 * s_, sx + 0.42 * s_, 0.44 * s_
+            d.ellipse([rx0 - 4, gy - 3, rx1 + 12, gy + 6], fill=(30, 16, 14, 150))
+            b = [(rx0, gy), (rx0 - 2, gy - rh * 0.5), (rx0 + (rx1 - rx0) * 0.12, gy - rh * 0.92), (rx0 + (rx1 - rx0) * 0.5, gy - rh),
+                 (rx0 + (rx1 - rx0) * 0.88, gy - rh * 0.9), (rx1 + 2, gy - rh * 0.45), (rx1, gy)]
+            d.polygon(b, fill=(112, 104, 98, 255), outline=(40, 34, 34, 255))
+            d.polygon([(rx0 + 3, gy - rh * 0.55), (rx0 + (rx1 - rx0) * 0.14, gy - rh * 0.88), (rx0 + (rx1 - rx0) * 0.5, gy - rh * 0.96),
+                       (rx0 + (rx1 - rx0) * 0.45, gy - rh * 0.7)], fill=(146, 126, 110, 255))
+            d.line([(rx0 + (rx1 - rx0) * 0.12, gy - rh * 0.92), (rx0 + (rx1 - rx0) * 0.5, gy - rh)], fill=(255, 170, 120, 255), width=2)
+            top = gy - rh + 4
+        k = max(0.08, 2.4 / dd)
+        fr = EV.seated_sprite(spr, t, ph, hr, k, turn=turn, laugh=laugh)
+        fr = EV.light(fr, t, who, tod)
+        ox, oy = int(sx - fr.width / 2), int(top - fr.height)
+        im.alpha_composite(fr, (ox, oy))
+        if who == "brody" and fr.width > 6:
+            net_on_pack(im, fr, ox, oy)
+        elif who == "cal" and dd < 25:
+            tx, ty, _ = cam.proj(SX - 2.6, 0.3, Z_ + 1.0)
+            EV.BlendDraw(im).line([(sx - 0.6 * s_, gy - 0.36 * s_), (float(tx), float(ty))], fill=(26, 22, 24, 255), width=2)
+
+
 def s07(t):
     tod = "sunset"
     u = pace(t, 0.3, 5.8)
@@ -214,6 +259,9 @@ def s07(t):
     turn_b = -2 if 2.0 < t < 3.4 else 0
 
     def seats(im):
+        _seats_at(im, cam, t)
+
+    def _unused(im):
         for who, Z_, spr, ph, hr, kind, turn in (("cal", SCZ, E.CAL_SEAT, 0.0, int(56 * S), "log", turn_c),
                                                  ("brody", SBZ, E.BRO_SEAT, 0.4, int(68 * S), "rock", turn_b)):
             sx, gy, dd = cam.proj(SX, 0, Z_)
