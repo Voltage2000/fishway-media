@@ -39,3 +39,13 @@
 - Brody's seat rock at sunset is simple and a little boxy.
 - The trail walk uses rear views only, since no side-view walk sprites exist.
 - Rendering needs about 3.5 GB of memory per process. Two parallel workers ran out of memory twice on this 8 GB machine. Frames resumed safely, so the output is unaffected.
+
+## Hands fix (5 Dec 2026, 23:30)
+
+- **Bead close-up (11.6–14.6 s):** Brody's first-person hands are redrawn with `reels/feels_ep02/fphands.py`.
+  - Both yellow jacket sleeves and wrists are visible, so neither hand floats.
+  - The back of each hand shows knuckles and nails, and the fingers curl naturally.
+  - Each pinch is a bent index finger meeting the thumb. The right hand's thumb is now on its inner side.
+  - `fparm.py`, used for Cal's hands in the EP03 teaser, is unchanged.
+- **Defeat (18.6–22.6 s):** removed the rod that floated beside Brody. His net stays strapped to his pack.
+- **Re-render:** only these 210 frames, then a full re-encode (32.0 s, 45.1 MB).

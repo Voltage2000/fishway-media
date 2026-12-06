@@ -169,15 +169,12 @@ def s06(t):
         bp = "brody_idle" if t < 1.7 else ("brody_think" if t < 3.0 else "brody_agree")
         slump = 2 if 1.4 < t < 3.0 else 0
         lay = Image.new("RGBA", im.size)
-        hc = front(lay, cam, bp, BX, BZ, t, lift=-slump, key=key)
+        front(lay, cam, bp, BX, BZ, t, lift=-slump, key=key)
         bb = lay.getbbox()
         if bb:                                                        # net hoop peeking over his shoulder from the pack
             w_, h_ = bb[2] - bb[0], bb[3] - bb[1]
             C.landing_net(im, (bb[0] + w_ * 0.84, bb[1] + h_ * 0.03), h_ * 0.10, h_ * 0.035, (bb[0] + w_ * 0.72, bb[1] + h_ * 0.32), sag=0.3, t=0.0)
         im.alpha_composite(lay)
-        kb = S * (cam.f / 340) * (2.6 / (BZ - cam.z))
-        sxb, gyb = cam.sx(BX, BZ), cam.sy(0, BZ)
-        rod2d(im, (sxb - 20 * kb, gyb - 40 * kb), (sxb - 32 * kb, gyb - 112 * kb), k=kb)   # rod held at his side
 
     def cal(im):
         cp = "cal_idle" if t < 1.9 else ("cal_nod" if t < 2.4 else "cal_point")
@@ -319,6 +316,56 @@ def contact_sheet(path_):
     for k, im in enumerate(th):
         sh.paste(im, (6 + (k % 8) * 186, 6 + (k // 8) * 326))
     sh.save(path_)
+
+
+# ================================================================== V3 hands fix: bead close-up redrawn with fphands
+import fphands as FH
+
+
+def s04(t):
+    """V2.1 bead change (same timing and props) with redrawn first-person hands: visible sleeves and wrists,
+    back-of-hand knuckles and nails, a real index-and-thumb pinch."""
+    img = EV.close_gravel()
+    jx, jy = np.sin(t * 1.1) * 2, np.sin(t * 0.8) * 2
+    tip, grip, held = EV.right_tip(t)
+    lid = EV.TRIED + ([EV.OLD] if t >= 1.12 else [])
+    EV.draw_tray(img, lid, taken=t >= 2.0)
+    d = ImageDraw.Draw(img, "RGBA")
+    d.line([(-20, 330), (110, -10)], fill=(30, 26, 28), width=6)                # rod lying on the gravel
+    d.line([(-18, 326), (108, -12)], fill=(90, 84, 86), width=1)
+    lay = Image.new("RGBA", img.size)
+    ImageDraw.Draw(lay).line([EV.LINE_TOP, (96, 330), EV.PINCH], fill=(250, 248, 240, 220), width=1)
+    img.alpha_composite(lay)
+    if t < 0.35:
+        EV.bead(d, *EV.on_line(0.45), EV.OLD)
+    # left hand pinches the leader, sleeve coming in from the bottom-left
+    FH.hand(img, (-130, 1090), EV.PINCH, "pinch", side=-1)
+    lay = Image.new("RGBA", img.size)                                          # tag end hangs below the pinch
+    ImageDraw.Draw(lay).line([EV.PINCH, EV.TAG], fill=(250, 248, 240, 235), width=1)
+    img.alpha_composite(lay)
+    d = ImageDraw.Draw(img, "RGBA")
+    if held and held[0] == "new_on":
+        EV.bead(d, *held[1], EV.BEADS[EV.CHART])
+        if t > 2.6:
+            px, py = held[1]
+            d.line([(px - 3, py + 10), (px + 9, py + 26)], fill=(236, 214, 170), width=2)
+        if t > 2.72:
+            g = (t - 2.72) / 0.28
+            gx, gy = held[1][0] - 3, held[1][1] - 4
+            r = 4 + 10 * np.sin(np.pi * min(1, g))
+            d.line([(gx - r, gy), (gx + r, gy)], fill=(255, 255, 230, 230))
+            d.line([(gx, gy - r), (gx, gy + r)], fill=(255, 255, 230, 230))
+    # right hand: fingertips on the target (the pinch point carries the bead)
+    tgt = (float(tip[0]), float(tip[1]))
+    FH.hand(img, (700, 1080), tgt, "pinch" if grip == "pinch" else "open", side=1)
+    if held and held[0] in ("old", "new"):
+        EV.bead(ImageDraw.Draw(img, "RGBA"), held[1][0], held[1][1], EV.OLD if held[0] == "old" else EV.BEADS[EV.CHART])
+    out = Image.new("RGBA", img.size)
+    out.alpha_composite(img, (int(jx), int(jy)))
+    return out
+
+
+DRAW[4] = s04
 
 
 if __name__ == "__main__":
