@@ -37,13 +37,19 @@ BRIDGE_Z0, BRIDGE_D = 0.0, 9.0             # south face, deck width             
 CATH_Z = (0.5, 8.5)                        # Catherine St / Old Mill Rd carriageway on the bridge line
 OMD_X = (148.0, 156.0)                     # Old Mill Dr, running north-south                     [position unverified]
 CATH_X = (30.0, OMD_X[1])                  # Catherine St from the bridge's east end to Old Mill Dr [length unverified]
-LOT = (42.0, 112.0, 12.0, 48.0)            # parking lot x0, x1, z0, z1                           [SHAPE UNVERIFIED]
-LOT_ENTRY_X = (108.0, 115.0)               # entrance on the north side of Catherine, ~40 m west of Old Mill Dr
+LOT = (42.0, 112.0, 24.0, 56.0)            # parking lot x0, x1, z0, z1 - 'down the hill' from Catherine [SHAPE UNVERIFIED]
+LOT_ENTRY_X = (106.0, 113.0)               # entrance on the north side of Catherine, ~40 m west of Old Mill Dr
+FIREPIT = (38.0, 24.0)                     # 'next to the parking lot, near the fire pit'          [exact spot unverified]
+STAIRS = (31.0, 9.5)                       # stairs on the north side, east end of the bridge, down to the fire-pit area
 TRAILS = [(19.5, 21.5), (24.0, 26.5)]      # two parallel paths (pedestrian / bike) along the east bank, north of lot
 TRAIL_Z0 = 14.0
 BAR_E = (13.0, 18.0)                       # cobble/shale edge on the east bank
 BAR_W = (-17.0, -13.0)
-WEIR_Z = 140.0                             # the Old Mill Dam                                     [distance unverified]
+WEIR_Z = 95.0                              # first dam north of the bridge; ~70 m north of the lot point by the
+                                           # published coordinates, 'just north' of the bridge   [distance estimated]
+NO_FISH = (WEIR_Z - 23.0, WEIR_Z + 10.0)   # Ontario: no fishing within 23 m downstream of an obstruction or leap
+FISH_ZONE = (16.0, WEIR_Z - 35.0)          # where anglers may stand in V3: east bank, >=35 m below the weir (12 m buffer)
+PLAQUES = (22.0, WEIR_Z - 5.0)             # three Ontario Heritage Trust plaques at the first dam [river side unverified]
 TTC_Z, BLOOR_Z = -260.0, -300.0            # subway bridge and Bloor St bridge                     [distances unverified]
 SLOPE_E, SLOPE_W = 175.0, -48.0            # valley walls                                          [unverified]
 X0, X1, Z0, Z1 = -90.0, 200.0, -340.0, 260.0
@@ -51,6 +57,22 @@ FOG = O1.FOG
 TOD = O1.TOD
 SUN_AZ = {"dawn": 85, "morning": 120, "midday": 180, "afternoon": 235, "golden": 260, "sunset": 275}   # degrees from north
 SUN_EL = {"dawn": 2, "morning": 25, "midday": 45, "afternoon": 30, "golden": 10, "sunset": 1}
+
+
+def road_y(X=None, Z=None, which="cath"):
+    """Road surface height (m above the river). Bridge deck 7 m; Catherine St eases down to 4 m; Old Mill Dr comes
+    down the hill from Bloor to the T at Catherine.                                                  [grades unverified]"""
+    if which == "cath":
+        return float(np.interp(X, [30, 100, 160], [O1.DECK, 4.0, 4.0]))
+    if which == "omd":
+        return float(np.interp(Z, [-200, -20, 4.5], [16.0, 6.0, 4.0]))
+    if which == "ramp":                                       # lot entrance ramp, Catherine kerb -> lot surface
+        return float(np.interp(Z, [CATH_Z[1] + 1, LOT[2] + 1], [4.0, 0.25]))
+    return 0.0
+
+
+def angler_ok(Z):
+    return FISH_ZONE[0] <= Z <= FISH_ZONE[1]
 
 
 def depth(X):
@@ -133,14 +155,9 @@ def classify(X, Z):
     c[(Xe >= BAR_W[0]) & (Xe < BAR_W[1])] = 2
     for a, b in TRAILS:
         c[(X >= a) & (X < b) & (Z > TRAIL_Z0)] = 4
-    road_ew = (Z >= CATH_Z[0]) & (Z < CATH_Z[1]) & (np.abs(X) > RIVER_HW + 4)              # Catherine St / Old Mill Rd
-    road_ew &= (X < CATH_X[1]) & (X > -90)
-    omd = (X >= OMD_X[0]) & (X < OMD_X[1]) & (Z < CATH_Z[1])
     lot = (X >= LOT[0]) & (X < LOT[1]) & (Z >= LOT[2]) & (Z < LOT[3])
-    entry = (X >= LOT_ENTRY_X[0]) & (X < LOT_ENTRY_X[1]) & (Z >= CATH_Z[1]) & (Z < LOT[2] + 2)
-    c[road_ew | omd | lot | entry] = 6
-    side = ((np.abs(Z - CATH_Z[0] + 1.0) < 1.0) | (np.abs(Z - CATH_Z[1] - 1.0) < 1.0)) & (X > 30) & (X < CATH_X[1]) & ~entry
-    c[side] = 7
+    c[lot] = 6
+    # ground under the raised Catherine St / Old Mill Dr is embankment grass (the roads are drawn as 3D strips)
     c[(X > SLOPE_E) | (X < SLOPE_W)] = 5
     return c
 
@@ -163,9 +180,6 @@ def paint(w, h, ppm, x0, z0, seed, detail):
     for k, c in pal.items():
         out[cls == k] = c[cls == k]
     # road paint: yellow centre line on Catherine/Old Mill Rd and Old Mill Dr (common in Toronto; exact markings unverified)
-    cl1 = (cls == 6) & (np.abs(Z - (CATH_Z[0] + CATH_Z[1]) / 2) < 0.08) & (X > 30) & (X < OMD_X[0]) & ((X % 6) < 3)
-    cl2 = (cls == 6) & (np.abs(X - (OMD_X[0] + OMD_X[1]) / 2) < 0.08) & (Z < CATH_Z[0]) & ((Z % 6) < 3)
-    out[cl1 | cl2] = np.array([214, 180, 60])
     stall = (cls == 6) & (X > LOT[0] + 2) & (X < LOT[1] - 8) & (((Z > LOT[2] + 1) & (Z < LOT[2] + 6.5)) | ((Z > LOT[3] - 6.5) & (Z < LOT[3] - 1))) \
         & ((np.abs((X - LOT[0]) % 2.7)) < 0.07)
     out[stall] = np.array([206, 206, 198])
@@ -264,41 +278,323 @@ def ground_row(X, Z, dist, f):
 
 
 # ------------------------------------------------------------------ vegetation: urban river valley mix
+# Species are the common lower-Humber floodplain/valley set (willow, cottonwood, silver and Manitoba maple, ash,
+# oak on the slopes, a few white pine and birch) plus a shrub layer (dogwood, sumac, buckthorn) and riverside
+# grasses/goldenrod. General Southern-Ontario knowledge; no species list was found for this reach.   [unverified]
+PAL = {"cottonwood": [(34, 56, 30), (54, 84, 38), (92, 118, 50), (150, 160, 74)],
+       "silvermaple": [(54, 82, 40), (84, 116, 54), (128, 152, 76), (186, 196, 132)],
+       "manitoba": [(50, 74, 34), (78, 104, 42), (118, 140, 56), (168, 176, 86)],
+       "ash": [(46, 70, 30), (76, 106, 38), (120, 146, 56), (176, 182, 90)],
+       "dogwood": [(40, 62, 32), (64, 92, 42), (104, 128, 58), (150, 160, 90)],
+       "sumac": [(46, 68, 30), (78, 100, 40), (124, 138, 58), (166, 160, 80)],
+       "buckthorn": [(30, 48, 28), (50, 74, 36), (84, 104, 50), (128, 140, 72)]}
+
+
+@lru_cache(None)
+def broadleaf(kind, seed):
+    """Irregular floodplain tree: a forked trunk, uneven limbs, many small leaf clumps at mixed heights, sky gaps.
+    Returns (RGBA master at F.PPM px/m, base x px, height m) like O1.tree_master."""
+    rng = np.random.default_rng(seed * 31 + len(kind))
+    P = F.PPM
+    hm = {"cottonwood": (18, 26), "silvermaple": (14, 20), "manitoba": (8, 13), "ash": (13, 19)}[kind]
+    hm = rng.uniform(*hm)
+    spread = {"cottonwood": 0.55, "silvermaple": 0.7, "manitoba": 0.8, "ash": 0.5}[kind] * hm
+    w, h = int((spread * 2 + 6) * P), int((hm + 4) * P)
+    img = Image.new("RGBA", (w, h))
+    d = ImageDraw.Draw(img)
+    cx, base = w / 2, h - 3
+    pal = PAL[kind]
+    bark_c = {"cottonwood": (110, 104, 92), "silvermaple": (126, 122, 114), "manitoba": (98, 90, 74), "ash": (112, 104, 90)}[kind]
+    tips = []
+
+    def limb(x, y, ang, L, wdt, depth):
+        ex, ey = x + np.sin(ang) * L, y - np.cos(ang) * L
+        d.line([(x, y), ((x + ex) / 2 + rng.uniform(-3, 3), (y + ey) / 2), (ex, ey)], fill=bark_c + (255,), width=max(1, int(wdt)))
+        if depth == 0 or L < 0.8 * P:
+            tips.append((ex, ey, depth))
+            return
+        for k in range(int(rng.integers(2, 4))):
+            limb(ex, ey, ang + rng.uniform(-0.75, 0.75), L * rng.uniform(0.55, 0.8), wdt * 0.65, depth - 1)
+        if rng.random() < 0.5:
+            tips.append((ex, ey, depth))
+
+    lean = rng.uniform(-0.18, 0.18) if kind != "ash" else rng.uniform(-0.06, 0.06)
+    trunks = 2 if (kind == "manitoba" or (kind == "silvermaple" and rng.random() < 0.5)) else 1
+    for k in range(trunks):
+        a0 = lean + (k - (trunks - 1) / 2) * 0.35
+        th = hm * rng.uniform(0.3, 0.45) * P
+        tx, ty = cx + np.sin(a0) * th, base - np.cos(a0) * th
+        F.bark(d, cx + (k - (trunks - 1) / 2) * 6, ty, base, 0.25 * P, (0.55 if kind == "cottonwood" else 0.42) * P, bark_c, rng, a0)
+        for j in range(int(rng.integers(3, 5))):
+            limb(tx, ty, a0 + rng.uniform(-1.0, 1.0), hm * P * rng.uniform(0.22, 0.34), 0.18 * P, 3)
+    rng.shuffle(tips)
+    tips.sort(key=lambda q: q[1])                                     # back-to-front isn't needed; draw top last
+    tips = tips[::-1]
+    for ex, ey, dep in tips:                                          # leaf masses: a main clump + satellites
+        if ey > base - hm * 0.3 * P:
+            continue
+        for j in range(int(rng.integers(2, 4))):
+            cw = rng.uniform(2.2, 4.0) * (1.2 if kind == "cottonwood" else 1.0) * (1.0 if j == 0 else 0.7)
+            jx, jy = (0, 0) if j == 0 else (rng.uniform(-1.2, 1.2) * P, rng.uniform(-0.9, 0.6) * P)
+            m = F.tufted_crown(cw, cw * rng.uniform(0.6, 0.85), int(rng.integers(0, 1 << 20)), pal)
+            img.alpha_composite(m, (int(ex + jx - m.width / 2), int(ey + jy - m.height * 0.55)))
+    bb = img.getbbox()
+    return img.crop(bb), cx - bb[0], hm
+
+
+@lru_cache(None)
+def shrub(kind, seed):
+    rng = np.random.default_rng(seed * 17 + len(kind) * 3)
+    P = F.PPM
+    hm = {"dogwood": (1.5, 2.6), "sumac": (2.5, 4.5), "buckthorn": (2.5, 4.0)}[kind]
+    hm = rng.uniform(*hm)
+    w, h = int(hm * 2.2 * P + 20), int((hm + 1) * P)
+    img = Image.new("RGBA", (w, h))
+    d = ImageDraw.Draw(img)
+    cx, base = w / 2, h - 2
+    stem = (120, 46, 40) if kind == "dogwood" else (96, 84, 68)
+    for k in range(int(rng.integers(5, 9))):
+        x = cx + rng.uniform(-0.6, 0.6) * hm * P
+        top = base - rng.uniform(0.6, 1.0) * hm * P
+        d.line([(cx + rng.uniform(-6, 6), base), (x, top)], fill=stem + (255,), width=2)
+        if kind == "sumac":                                          # sumac: flat-topped fronds on bare stems
+            for f in range(5):
+                fx = x + rng.uniform(-0.5, 0.5) * P
+                d.line([(x, top), (fx, top + rng.uniform(-0.2, 0.3) * P)], fill=PAL["sumac"][f % 3] + (255,), width=3)
+    for k in range(int(rng.integers(4, 7))):
+        cw = rng.uniform(0.8, 1.6) * hm * 0.6
+        m = F.tufted_crown(cw, cw * 0.75, int(rng.integers(0, 1 << 20)), PAL[kind])
+        x = cx + rng.uniform(-0.5, 0.5) * hm * P
+        y = base - rng.uniform(0.35, 0.85) * hm * P
+        img.alpha_composite(m, (int(x - m.width / 2), int(y - m.height / 2)))
+    bb = img.getbbox()
+    return img.crop(bb), cx - bb[0], hm
+
+
+@lru_cache(None)
+def forb(kind, seed):
+    """Riverside grass / goldenrod / reed clump, 0.5-1.6 m."""
+    rng = np.random.default_rng(seed * 7 + len(kind))
+    P = F.PPM
+    hm = {"grass": (0.5, 0.9), "goldenrod": (0.8, 1.3), "reed": (1.2, 1.8)}[kind]
+    hm = rng.uniform(*hm)
+    w, h = int(hm * 1.6 * P + 10), int(hm * P + 6)
+    img = Image.new("RGBA", (w, h))
+    d = ImageDraw.Draw(img)
+    cx, base = w / 2, h - 2
+    pal = [(58, 84, 36), (82, 110, 44), (122, 140, 60), (160, 160, 84)]
+    for k in range(int(hm * 70)):
+        x0 = cx + rng.normal(0, 0.18) * hm * P
+        L = rng.uniform(0.5, 1.0) * hm * P
+        bend = rng.uniform(-0.45, 0.45) * L
+        col = pal[int(rng.integers(0, 4))]
+        d.line([(x0, base), (x0 + bend * 0.4, base - L * 0.6), (x0 + bend, base - L)], fill=col + (255,), width=1)
+        if kind == "goldenrod" and rng.random() < 0.25:                # small arching plume of tiny florets
+            for u in range(4):
+                d.point((x0 + bend + u * np.sign(bend + 1e-3), base - L + u * 0.7), fill=(206, 178, 64, 255))
+        if kind == "reed" and rng.random() < 0.06:
+            d.line([(x0 + bend, base - L), (x0 + bend * 1.05, base - L - 6)], fill=(132, 104, 74, 255), width=2)
+    bb = img.getbbox()
+    return img.crop(bb), cx - bb[0], hm
+
+
+def master(kind, seed):
+    if kind in ("cottonwood", "silvermaple", "manitoba", "ash"):
+        return broadleaf(kind, seed)
+    if kind in ("dogwood", "sumac", "buckthorn"):
+        return shrub(kind, seed)
+    if kind in ("grass", "goldenrod", "reed"):
+        return forb(kind, seed)
+    return O1.tree_master(kind, seed)
+
+
+def _free(X, Z):
+    """True where vegetation may stand: grass/slope, off roads, lot, trails, ramp and the embankment crown."""
+    c = classify(np.array([X]), np.array([Z]))[0]
+    if c not in (3, 5):
+        return False
+    if CATH_Z[0] - 3 < Z < CATH_Z[1] + 3 and X > 26:                  # Catherine St embankment
+        return False
+    if OMD_X[0] - 3 < X < OMD_X[1] + 3 and Z < CATH_Z[1] + 3:          # Old Mill Dr
+        return False
+    if LOT_ENTRY_X[0] - 2 < X < LOT_ENTRY_X[1] + 2 and Z < LOT[2] + 2:
+        return False
+    if abs(X - FIREPIT[0]) < 6 and abs(Z - FIREPIT[1]) < 6:
+        return False
+    for a, b in TRAILS:
+        if a - 1.2 < X < b + 1.2 and Z > TRAIL_Z0 - 2:
+            return False
+    return True
+
+
 def _trees():
-    rng = np.random.default_rng(3303)
+    rng = np.random.default_rng(3304)
     out = []
-    def ok(X, Z):
-        c = classify(np.array([X]), np.array([Z]))[0]
-        return c in (3, 5) and not (abs(Z - 4.5) < 9 and X > -60)
-    for i in range(2600):                                              # slopes: oak, maple, beech-like broadleaf, white pine
-        X = rng.uniform(SLOPE_E - 2, SLOPE_E + 30) if i % 2 else rng.uniform(SLOPE_W - 34, SLOPE_W + 2)
+    for i in range(3200):                                              # valley slopes: oak-maple forest, some pine/birch
+        X = rng.uniform(SLOPE_E - 4, SLOPE_E + 32) if i % 2 else rng.uniform(SLOPE_W - 36, SLOPE_W + 4)
         Z = rng.uniform(Z0 + 5, Z1)
-        if not ok(X, Z):
+        if not _free(X, Z):
             continue
         r = rng.random()
-        kind = "oak" if r < 0.42 else "maple" if r < 0.78 else "pine" if r < 0.9 else "birch"
+        kind = "oak" if r < 0.34 else "maple" if r < 0.52 else "ash" if r < 0.66 else "silvermaple" if r < 0.74 \
+            else "pine" if r < 0.86 else "birch" if r < 0.93 else "buckthorn"
         y = min(28.0, (X - SLOPE_E) * 0.8) if X > SLOPE_E else min(26.0, (SLOPE_W - X) * 0.75) if X < SLOPE_W else 0.0
-        out.append((Z, X, max(0.0, y), kind, int(rng.integers(0, 14)), rng.random() < 0.5))
-    for i in range(900):                                               # park flats: scattered big trees, clumps by the river
+        out.append((Z, X, max(0.0, y), kind, int(rng.integers(0, 24)), rng.random() < 0.5))
+    for i in range(2600):                                              # floodplain: dense along the banks, groves inland
         X = rng.uniform(SLOPE_W + 2, SLOPE_E - 2)
         Z = rng.uniform(Z0 + 5, Z1)
-        if not ok(X, Z):
+        if not _free(X, Z):
             continue
-        near = abs(abs(X) - 20) < 6
-        if not near and rng.random() < 0.55:
+        bank = abs(abs(X) - (RIVER_HW + 7)) < 6
+        grove = (np.sin(X * 0.045 + 1.3) + np.sin(Z * 0.038) + np.sin((X + Z) * 0.021)) > 0.9   # clumps, not a lawn
+        if not (bank or grove) and rng.random() < 0.85:
             continue
         r = rng.random()
-        kind = ("willow" if r < 0.35 else "maple" if r < 0.7 else "oak") if near else ("maple" if r < 0.5 else "oak" if r < 0.8 else "birch")
-        out.append((Z, X, 0.0, kind, int(rng.integers(0, 14)), rng.random() < 0.5))
+        if bank:
+            kind = "willow" if r < 0.22 else "cottonwood" if r < 0.42 else "silvermaple" if r < 0.6 else "manitoba" if r < 0.74 \
+                else "dogwood" if r < 0.88 else "buckthorn"
+        else:
+            kind = "cottonwood" if r < 0.2 else "silvermaple" if r < 0.38 else "ash" if r < 0.52 else "oak" if r < 0.62 \
+                else "manitoba" if r < 0.74 else "sumac" if r < 0.86 else "dogwood"
+        out.append((Z, X, 0.0, kind, int(rng.integers(0, 24)), rng.random() < 0.5))
+    return out
+
+
+def _forbs():
+    """Ground layer: grass/goldenrod in the verges, reeds at the waterline. Drawn only near the camera."""
+    rng = np.random.default_rng(3305)
+    out = []
+    for i in range(9000):
+        X = rng.uniform(SLOPE_W, SLOPE_E)
+        Z = rng.uniform(-80, 200)
+        edge = abs(abs(X) - RIVER_HW) < 1.2
+        verge = any(abs(X - a) < 2.4 or abs(X - b) < 2.4 for a, b in TRAILS) and Z > TRAIL_Z0
+        if not (edge or verge or rng.random() < 0.12):
+            continue
+        if edge:
+            kind = "reed" if rng.random() < 0.55 else "grass"
+        else:
+            if not _free(X, Z):
+                continue
+            kind = "goldenrod" if rng.random() < 0.35 else "grass"
+        out.append((Z, X, 0.0, kind, int(rng.integers(0, 12)), rng.random() < 0.5))
     return out
 
 
 TREES = _trees()
+FORBS = _forbs()
 
 
-@lru_cache(8192)
+@lru_cache(16384)
 def tree_img(kind, seed, w, h, flip, fk, tint):
-    return O1._scaled(kind, seed, w, h, flip, fk, tint)
+    m, bx, hm = master(kind, seed)
+    im = m.resize((w, h), Image.NEAREST)
+    if flip:
+        im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    a = np.array(im).astype(np.float32)
+    if fk:
+        k = fk / 20
+        a[..., :3] = a[..., :3] * (1 - k) + np.array(tint[0], np.float32) * k
+    if tint[2]:
+        a[..., :3] = a[..., :3] * (1 - tint[2]) + np.array(tint[1], np.float32) * tint[2]
+    return V.to_img(a)
+
+
+# ------------------------------------------------------------------ raised roads (3D strips), stairs, fire pit, plaques
+ASPH = (78, 78, 82)
+def _road_strips():
+    """(centre X, centre Z, list of quads [(pts3, colour)]) for Catherine St, Old Mill Dr and the lot ramp."""
+    out = []
+    def strip(p0, p1, y0, y1, half, side_w=1.6, paint=False):
+        (xa, za), (xb, zb) = p0, p1
+        dx, dz = xb - xa, zb - za
+        L = np.hypot(dx, dz)
+        nx, nz = -dz / L * half, dx / L * half
+        q = []
+        top = [(xa + nx, y0, za + nz), (xb + nx, y1, zb + nz), (xb - nx, y1, zb - nz), (xa - nx, y0, za - nz)]
+        q.append((top, ASPH))
+        for sgn in (1, -1):                                         # sidewalk + grass embankment down to the floor
+            ex, ez = nx / half * (half + side_w) * sgn, nz / half * (half + side_w) * sgn
+            ix, iz = nx * sgn, nz * sgn
+            q.append(([(xa + ix, y0 + 0.15, za + iz), (xb + ix, y1 + 0.15, zb + iz), (xb + ex, y1 + 0.15, zb + ez), (xa + ex, y0 + 0.15, za + ez)], (150, 148, 140)))
+            sx, sz = nx / half * (half + side_w + max(y0, y1) * 1.4) * sgn, nz / half * (half + side_w + max(y0, y1) * 1.4) * sgn
+            q.append(([(xa + ex, y0, za + ez), (xb + ex, y1, zb + ez), (xb + sx, 0, zb + sz), (xa + sx, 0, za + sz)], (76, 100, 48)))
+        if paint:
+            for u in np.arange(0, L - 3, 6):
+                ua, ub = u / L, (u + 3) / L
+                ya, yb = y0 + (y1 - y0) * ua, y0 + (y1 - y0) * ub
+                w_ = 0.07
+                px, pz = nx / half * w_, nz / half * w_
+                q.append(([(xa + dx * ua + px, ya + 0.02, za + dz * ua + pz), (xa + dx * ub + px, yb + 0.02, za + dz * ub + pz),
+                           (xa + dx * ub - px, yb + 0.02, za + dz * ub - pz), (xa + dx * ua - px, ya + 0.02, za + dz * ua - pz)], (214, 180, 60)))
+        out.append(((xa + xb) / 2, (za + zb) / 2, q))
+    zc = (CATH_Z[0] + CATH_Z[1]) / 2
+    xs = np.arange(30, OMD_X[1] + 0.1, 5)
+    for xa, xb in zip(xs[:-1], xs[1:]):
+        strip((xa, zc), (xb, zc), road_y(xa), road_y(xb), (CATH_Z[1] - CATH_Z[0]) / 2, paint=True)
+    xw = np.arange(-90, -30 + 0.1, 6)                                 # Old Mill Rd west of the bridge  [grade unverified]
+    for xa, xb in zip(xw[:-1], xw[1:]):
+        strip((xa, zc), (xb, zc), O1.DECK, O1.DECK, (CATH_Z[1] - CATH_Z[0]) / 2, paint=True)
+    xo = (OMD_X[0] + OMD_X[1]) / 2
+    zs = np.arange(-220, CATH_Z[0] + 0.1, 6)
+    for za, zb in zip(zs[:-1], zs[1:]):
+        strip((xo, za), (xo, zb), road_y(Z=za, which="omd"), road_y(Z=zb, which="omd"), (OMD_X[1] - OMD_X[0]) / 2, paint=True)
+    xe = (LOT_ENTRY_X[0] + LOT_ENTRY_X[1]) / 2
+    zr = np.linspace(CATH_Z[1] + 1, LOT[2] + 1, 5)
+    for za, zb in zip(zr[:-1], zr[1:]):
+        strip((xe, za), (xe, zb), road_y(Z=za, which="ramp"), road_y(Z=zb, which="ramp"), (LOT_ENTRY_X[1] - LOT_ENTRY_X[0]) / 2, side_w=0.4)
+    return out
+
+
+ROADS = _road_strips()
+
+
+def draw_quads(img, cam, quads, tod):
+    d = ImageDraw.Draw(img)
+    kt, ka = O1.light_tint(tod)
+    for pts3, col in quads:
+        p = clip_poly(pts3, cam)
+        if p is None:
+            continue
+        dd = cam.dl(sum(q[0] for q in pts3) / 4, sum(q[2] for q in pts3) / 4)[0]
+        k = float(np.clip((dd - 10) / 220, 0, 0.75))
+        c = [v * (1 - ka) + t_ * ka for v, t_ in zip(col, kt)]
+        c = [v * (1 - k) + fc * k for v, fc in zip(c, FOG[tod])]
+        d.polygon(p, fill=tuple(int(v) for v in c) + (255,))
+
+
+def landmark_quads():
+    q = []
+    sx, sz = STAIRS                                                    # concrete stair flight with a rail
+    n = 14
+    for i in range(n):
+        y0 = O1.DECK - i * O1.DECK / n
+        z0 = sz + i * 0.6
+        q.append(([(sx - 0.8, y0, z0), (sx + 0.8, y0, z0), (sx + 0.8, y0, z0 + 0.6), (sx - 0.8, y0, z0 + 0.6)], (176, 172, 164)))
+        q.append(([(sx - 0.8, y0, z0 + 0.6), (sx + 0.8, y0, z0 + 0.6), (sx + 0.8, y0 - O1.DECK / n, z0 + 0.6), (sx - 0.8, y0 - O1.DECK / n, z0 + 0.6)], (140, 136, 130)))
+    q.append(([(sx + 0.85, O1.DECK + 0.9, sz), (sx + 0.95, O1.DECK + 0.9, sz), (sx + 0.95, 0.9, sz + n * 0.6), (sx + 0.85, 0.9, sz + n * 0.6)], (60, 60, 62)))
+    stone, cap = (146, 136, 120), (178, 170, 154)
+    xs = np.arange(-O1.HALF_LEN, O1.HALF_LEN + 0.1, 5)
+    for xa, xb in zip(xs[:-1], xs[1:]):
+        q.append(([(xa, O1.DECK, 0.5), (xb, O1.DECK, 0.5), (xb, O1.DECK, 8.5), (xa, O1.DECK, 8.5)], ASPH))
+        for z0, z1 in ((0.0, 0.5), (8.5, 9.0)):
+            for zf in (z0, z1):
+                q.append(([(xa, O1.PARA, zf), (xb, O1.PARA, zf), (xb, O1.DECK, zf), (xa, O1.DECK, zf)], stone))
+            q.append(([(xa, O1.PARA, z0), (xb, O1.PARA, z0), (xb, O1.PARA, z1), (xa, O1.PARA, z1)], cap))
+    px, pz = PLAQUES                                                   # three plaque standards: post + blue panel
+    for k in range(3):
+        x = px + (k - 1) * 1.6
+        q.append(([(x - 0.05, 1.3, pz), (x + 0.05, 1.3, pz), (x + 0.05, 0, pz), (x - 0.05, 0, pz)], (70, 70, 70)))
+        q.append(([(x - 0.45, 1.9, pz - 0.02), (x + 0.45, 1.9, pz - 0.02), (x + 0.45, 1.25, pz - 0.02), (x - 0.45, 1.25, pz - 0.02)], (34, 62, 128)))
+        q.append(([(x - 0.38, 1.82, pz - 0.03), (x + 0.38, 1.82, pz - 0.03), (x + 0.38, 1.76, pz - 0.03), (x - 0.38, 1.76, pz - 0.03)], (210, 180, 90)))
+    fx, fz = FIREPIT                                                   # stone ring
+    for a in np.linspace(0, 2 * np.pi, 10, endpoint=False):
+        x, z = fx + np.cos(a) * 0.9, fz + np.sin(a) * 0.9
+        q.append(([(x - 0.18, 0.3, z), (x + 0.18, 0.3, z), (x + 0.2, 0, z), (x - 0.2, 0, z)], (128, 122, 114)))
+    return q
+
+
+LANDMARKS = landmark_quads()
 
 
 # ------------------------------------------------------------------ planar objects drawn by ray casting (any view angle)
@@ -437,9 +733,12 @@ def draw_weir(img, cam, t, tod):
         return
     d = ImageDraw.Draw(img)
     d.polygon(pts, fill=(214, 222, 218, 255))
-    pts2 = clip_poly([(-RIVER_HW, 0.05, WEIR_Z - 0.2), (RIVER_HW, 0.05, WEIR_Z - 0.2), (RIVER_HW, 0.0, WEIR_Z - 4), (-RIVER_HW, 0.0, WEIR_Z - 4)], cam)
+    pts2 = clip_poly([(-RIVER_HW, 0.6, WEIR_Z - 0.2), (RIVER_HW, 0.6, WEIR_Z - 0.2), (RIVER_HW, 0.0, WEIR_Z - 5), (-RIVER_HW, 0.0, WEIR_Z - 5)], cam)
     if pts2:
         d.polygon(pts2, fill=(232, 238, 236, 255))                        # white water below the drop
+    lip = clip_poly([(-RIVER_HW, 1.6, WEIR_Z), (RIVER_HW, 1.6, WEIR_Z), (RIVER_HW, 1.5, WEIR_Z + 0.4), (-RIVER_HW, 1.5, WEIR_Z + 0.4)], cam)
+    if lip:
+        d.polygon(lip, fill=(150, 170, 160, 255))                          # glassy sheet over the crest
     rng = np.random.default_rng(int(t * 12))
     for k in range(60):
         X = rng.uniform(-RIVER_HW, RIVER_HW)
@@ -544,6 +843,18 @@ class World:
             dd = cam.dl(o[1], o[0])[0]
             if 0.8 < dd < 420:
                 items.append((dd, "t", o))
+        for o in FORBS:
+            dd = cam.dl(o[1], o[0])[0]
+            if 0.6 < dd < 70:
+                items.append((dd, "t", o))
+        for X_, Z_, q in ROADS:
+            dd = cam.dl(X_, Z_)[0]
+            if dd > -8:
+                items.append((max(dd, 0.05) + 0.5, "q", q))
+        for pts3, col in LANDMARKS:
+            dd = cam.dl(sum(p[0] for p in pts3) / 4, sum(p[2] for p in pts3) / 4)[0]
+            if dd > 0.3:
+                items.append((dd, "q", [(pts3, col)]))
         for name, X_, Z_ in (("bridge", 0.0, BRIDGE_Z0 + BRIDGE_D / 2), ("weir", 0.0, WEIR_Z), ("inn", INN_X, INN_Z0 + 11), ("ttc", 0.0, TTC_Z)):
             dd = cam.dl(X_, Z_)[0]
             items.append((dd if dd > 0 else -1, name, None))
@@ -553,6 +864,8 @@ class World:
         for dd, k, o in sorted(items, key=lambda q: -q[0]):
             if k == "t":
                 self._tree(img, cam, o, tod)
+            elif k == "q":
+                draw_quads(img, cam, o, tod)
             elif k == "bridge":
                 draw_bridge(img, cam, tod)
             elif k == "weir":
@@ -570,7 +883,7 @@ class World:
         sx, sy, dd = cam.proj(X, Y, Z)
         if dd < 0.8:
             return
-        m, bx, hm = O1.tree_master(kind, seed)
+        m, bx, hm = master(kind, seed)
         s = cam.f / dd / F.PPM
         w, h = max(1, int(m.width * s)), max(1, int(m.height * s))
         sx, sy = float(sx), float(sy)
