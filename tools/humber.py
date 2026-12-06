@@ -256,15 +256,15 @@ def _grow():
             if _free(ux, uz, margin=0.9):
                 under.append((uz, ux, y, "shrub" if rng.random() < 0.75 else "sapling", int(rng.integers(0, 40)), bool(rng.random() < 0.5)))
     rocks = []
-    for i in range(1400):                                              # boulders on the bank, stones in the shallows
+    for i in range(900):                                               # boulders on the bank, stones in the shallows
         Z = rng.uniform(-30, 120)
         side = 1 if rng.random() < 0.7 else -1
-        dd = rng.uniform(-3.5, 2.5)
+        dd = rng.uniform(-1.4, 2.5)
         X = centre(Z) + side * ((edge_e(Z) if side > 0 else edge_w(Z)) + dd)
         if dd > 0 and not (classify(np.array([X]), np.array([Z]))[0] in (1, 2)):
             continue
         rocks.append((Z, X, float(dd), int(rng.integers(0, 60)), bool(rng.random() < 0.15)))
-    for i in range(60):                                                # a few mid-river stones
+    for i in range(14):                                                # a few mid-river stones
         Z = rng.uniform(-10, 90)
         X = centre(Z) + rng.uniform(-8, 8)
         rocks.append((Z, X, -6.0, int(rng.integers(0, 60)), False))
@@ -300,7 +300,7 @@ FORBS = [o for o in FORBS if not (40.5 < o[0] < 50.5 and o[1] > 10 and o[3] == "
 ROCKS = [r for r in ROCKS if not (41.5 < r[0] < 49 and 14 < r[1] < 22 and r[2] >= 0)]
 
 
-@lru_cache(20000)
+@lru_cache(2500)
 def sprite_img(kind, seed, w, h, flip, fk, tint):
     m, bx, hm = master(kind, seed)
     im = m.resize((w, h), Image.NEAREST)

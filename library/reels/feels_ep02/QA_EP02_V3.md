@@ -1,0 +1,41 @@
+# EP02 V3 QA: "What fishing feels like... when you get skunked."
+
+- **File:** `FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V3.mp4`
+- **Format:** 32.0 s, 1080×1920, 30 fps, 45.1 MB
+- **Loudness:** −16.5 LUFS integrated, LRA 4.9 LU
+- **Code:** `reels/feels_ep02/ep02_v3.py`, on the approved final look (`tools/humber.py`) and the shared map (`tools/ontario3.py`)
+- **Approval:** owner approved the four final-look previews on 5 Dec 2026, 22:09 (Toronto time)
+- **Previous versions kept untouched:** V1, V2 (28 s) and V2.1 (32 s) renders and source files
+
+## Shots
+
+| Time (s) | Shot | Notes |
+| --- | --- | --- |
+| 0.0–4.0 | Tight arrival | Cal slides his rod out, then talks and nods. Brody opens the tackle box, then fist-pumps. His net is strapped to his pack. No lot layout in frame. Title on screen. |
+| 4.0–7.6 | Trail walk | Paved trail through mature woodland. Cal and Brody walk about 1.6 m apart (centre to centre) with animated walk cycles. |
+| 7.6–10.0 | The cast | V2.1 cast animation, upstream view. |
+| 10.0–11.6 | The drift | Water-level float drift. |
+| 11.6–14.6 | Bead change | First-person close-up (V2.1). |
+| 14.6–15.9 | Old Mill Bridge | Seen from the natural east bank, midday time-lapse on the water. |
+| 15.9–17.2 | Brody wading | Afternoon. |
+| 17.2–18.6 | Cal recasts | Golden hour. |
+| 18.6–22.6 | Defeat | Face to camera. Brody holds his rod. The net stays on his pack, hoop over the shoulder, never in hand. |
+| 22.6–28.6 | Sunset | Cal on a log and Brody on a rock, about 1.7 m apart. A glance and a laugh, slow pull back and rise. Text: "Still a good day." |
+| 28.6–32.0 | EP03 teaser | Then the NEXT card: "THE ONE THAT GOT AWAY" and "Follow for the next cast." |
+
+## Checks
+
+- **Frame-difference scan (all 960 frames, cuts excluded):** median change 1.05.
+  - Frame 933 (31.1 s): flagged, but it is the designed hard cut from the teaser to the dimmed end card.
+  - Frame 368 (12.3 s): flagged, but it is hand motion in the bead close-up.
+  - No pops or flicker found elsewhere.
+- **Fishing positions:** every angler stands 30–51 m north of the bridge. The weir is estimated at about 95 m, so no one is inside the 23 m no-fishing zone below it. The weir position is an estimate, not a survey. Posted signs on site have not been checked.
+- **Landing net:** never used in any shot.
+- **Parking:** the lot's geometry is unverified, so the lot never shows in frame.
+- **Costs:** no paid generation, no photographic backgrounds.
+
+## Known limits
+
+- Brody's seat rock at sunset is simple and a little boxy.
+- The trail walk uses rear views only, since no side-view walk sprites exist.
+- Rendering needs about 3.5 GB of memory per process. Two parallel workers ran out of memory twice on this 8 GB machine. Frames resumed safely, so the output is unaffected.
