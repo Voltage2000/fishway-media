@@ -73,11 +73,77 @@ class Shim:
 
 
 def net_on_pack(img, spr, ox, oy):
-    """Scene prop only: Brody's landing net strapped to his backpack (canonical sprite untouched)."""
-    bb = spr.getbbox()
-    hgt = bb[3] - bb[1]
-    cx, top = ox + (bb[0] + bb[2]) / 2, oy + bb[1]
-    C.landing_net(img, (cx - hgt * 0.10, top + hgt * 0.06), hgt * 0.10, hgt * 0.035, (cx + hgt * 0.07, top + hgt * 0.52), sag=0.55, t=0.0)
+    """Intentionally draws nothing. Brody's canonical art already carries his landing net on the backpack in every
+    view (front, rear walk, seated), so an extra overlay only duplicated it (bug fixed 6 Dec 2026)."""
+    return
+
+
+# ---------------------------------------------------------------- bug-fix pass 7 Dec 2026 (runtime only: shared files untouched)
+def _rigid_pack(rig):
+    """Brody's walk rig pasted his pack and the net/rod bundle on their own springs (and the bundle on a second,
+    sideways one), so the gear tore away from the pack and a jacket-coloured strip flickered at his neck. Here the
+    pack and gear are fused into the torso, and the 1 px shoulder/hip/hem rolls that would shear them are switched
+    off, so the net rides rigidly on the pack. Only this EP02 process is affected; tools/walkrig.py is unchanged."""
+    m = rig.m
+    if "pack" in m:
+        m["torso"] = m["torso"] | m.pop("pack") | m.pop("gear", np.zeros_like(m["torso"]))
+    rig.sh_tilt = rig.hip_tilt = 0
+    rig.L = dict(rig.L, hem=(0, 0))
+
+
+_rigid_pack(P2.RIG_BRO)
+
+import skilltree as ST
+import brody_net_fix as BNF
+_pose0 = ST.pose
+
+
+def _pose_fixed(name, kind="cal"):
+    """brody_idle / brody_agree: source art clips the net at the canvas edge; use the completed copy (canvas widened
+    equally on both sides, so the body stays where it was)."""
+    spr = _pose0(name, kind)
+    if name in BNF.ALIGN:
+        spr = BNF.completed(name, spr)[0]
+    return spr
+
+
+ST.pose = _pose_fixed
+
+CAL_LH = {"cal_idle": (11.7, 104.6), "cal_nod": (12.7, 103.7), "cal_point": (12.7, 103.8), "cal_talk_a": (13.5, 104.1)}
+
+
+def _skin(a):
+    r, g, b, al = (a[..., i].astype(int) for i in range(4))
+    return (al > 0) & (r > 140) & (r - b > 45) & (r > g)
+
+
+def cal_with_rod(im, cam, cp, X, Z, t, key, length=104.0, lean=-0.2, line_to=None, float_at=None):
+    """Cal in a front pose holding his rod in his left hand (screen left) in EVERY pose: the rod's butt sits below the
+    fist, the rod runs up and out past his shoulder, and his fingers are drawn back over the grip so it reads as held
+    in front of the body (not from behind). Returns (hand, tip, k)."""
+    lay = Image.new("RGBA", im.size)
+    front(lay, cam, cp, X, Z, t, key=key)
+    spr = ST.pose(cp, "cal")
+    k = S * (cam.f / 340) * (2.6 / (Z - cam.z))
+    w, h = max(1, int(spr.width * k)), max(1, int(spr.height * k))
+    ox, oy = int(cam.sx(X, Z) - w / 2), int(cam.sy(0, Z) - h)
+    lx, ly = CAL_LH[cp]
+    hand = (ox + lx * k, oy + ly * k)
+    n = math.hypot(lean, 1.0)
+    tip = (hand[0] + lean / n * length * k, hand[1] - 1.0 / n * length * k)
+    butt = (hand[0] - (tip[0] - hand[0]) * 0.16, hand[1] - (tip[1] - hand[1]) * 0.16)
+    im.alpha_composite(lay)
+    rod2d(im, butt, tip, line_to=line_to, k=k)
+    if float_at:
+        E.float_sprite(im, float_at[0], float_at[1], 7)
+    a = np.asarray(lay).copy()                                    # fist over the grip
+    box = np.zeros(a.shape[:2], bool)
+    x0, x1 = int(hand[0] - 9 * k), int(hand[0] + 9 * k) + 1
+    y0, y1 = int(hand[1] - 8 * k), int(hand[1] + 8 * k) + 1
+    box[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = True
+    a[~(box & _skin(a))] = 0
+    im.alpha_composite(Image.fromarray(a))
+    return hand, tip, k
 
 
 def walker(cam, rig, ph, X, Z, t, who, tod, net=False, rod=False):
@@ -110,13 +176,12 @@ def s00(t):
 
     def cal(im):
         cp = "cal_idle" if t < 1.6 else ("cal_talk_a" if t < 2.6 else "cal_nod")
-        hc = front(im, Shim(cam, 69.35, zc), cp, 69.35, zc, t, key=(255, 214, 190))
-        if cp == "cal_idle" and hc:
-            hx, hy, k = hc
-            out = pace(t, 0.2, 1.2)                                     # rod slides up out of the truck bed
-            rod2d(im, (hx, hy), (hx + 26 * k, hy - (40 + 64 * out) * k), line_to=(hx + 28 * k, hy - 40 * k) if out > 0.95 else None, k=k)
-            if out > 0.95:
-                E.float_sprite(im, hx + 28 * k, hy - 34 * k, 7)
+        out = pace(t, 0.2, 1.2)                                         # rod slides up out of the truck bed
+        sh = Shim(cam, 69.35, zc)
+        k = S * (sh.f / 340) * (2.6 / (zc - sh.z))
+        L = 40 + 64 * out
+        cal_with_rod(im, sh, cp, 69.35, zc, t, (255, 214, 190), length=L)
+        # (float stays clipped to the hook keeper once the rod is out; it is too small to read at this size)
 
     def bro(im):
         bp = "brody_gear_open" if t < 2.4 else "brody_pump"
@@ -169,23 +234,14 @@ def s06(t):
 
     def cal(im):
         cp = "cal_idle" if t < 1.9 else ("cal_nod" if t < 2.4 else "cal_point")
-        hc_ = front(im, cam, cp, CX, CZ, t, key=key)
+        reel = pace(t, 0.0, 0.9)                                      # reels the float up to the tip, then holds
         kc = S * (cam.f / 340) * (2.6 / (CZ - cam.z))
-        if cp == "cal_idle" and hc_:
-            hx, hy, _ = hc_
-            two = t > 1.2
-            L = 104 if not two else 54
-            tip = (hx + 24 * kc, hy - L * kc)
-            reel = pace(t, 0.0, 0.9)
-            fl = (tip[0] + 2, tip[1] + (60 - 52 * reel) * kc) if not two else None
-            rod2d(im, (hx, hy), tip, line_to=fl, k=kc)
-            if fl:
-                E.float_sprite(im, fl[0], fl[1] + 6, 7)
-            if two:
-                rod2d(im, (hx + 6 * kc, hy + 2), (hx + 30 * kc, hy - 52 * kc), k=kc, reel=False)
-        else:
-            sxc, gyc = cam.sx(CX, CZ), cam.sy(0, CZ)
-            rod2d(im, (sxc + 22 * kc, gyc - 40 * kc), (sxc + 34 * kc, gyc - 110 * kc), k=kc)
+        hand, tip, _ = cal_with_rod(im, cam, cp, CX, CZ, t, key, length=104)
+        if reel < 1:
+            fl = (tip[0] + 1, tip[1] + (60 - 52 * reel) * kc)
+            d = ImageDraw.Draw(im, "RGBA")
+            d.line([tip, fl], fill=(235, 235, 230, 170))
+            E.float_sprite(im, fl[0], fl[1] + 6, 7)
 
     img = EV.WORLD.render(cam, t + 70, "golden", actors=[(BZ, brody), (CZ, cal)])
     C.Motes(W, H, 40, 7).draw(img, t, col=(255, 230, 170), alpha=140, flow=(6, -2), box=(0, 300, W, 700))
@@ -229,6 +285,11 @@ def _seats_at(im, cam, t):
                        (rx0 + (rx1 - rx0) * 0.45, gy - rh * 0.7)], fill=(146, 126, 110, 255))
             d.line([(rx0 + (rx1 - rx0) * 0.12, gy - rh * 0.92), (rx0 + (rx1 - rx0) * 0.5, gy - rh)], fill=(255, 170, 120, 255), width=2)
             top = gy - rh + 4
+        if who == "cal" and dd < 40:                                  # rod propped beside Cal, tip out over the water
+            b_ = cam.proj(SX + 0.25, 0.05, Z_ + 0.80)                  # (drawn before him, clear of his body)
+            t_ = cam.proj(SX - 2.2, 1.05, Z_ + 1.45)
+            if float(b_[2]) > 0.5 and float(t_[2]) > 0.5:
+                d.line([(float(b_[0]), float(b_[1])), (float(t_[0]), float(t_[1]))], fill=(26, 22, 24, 255), width=2 if dd < 12 else 1)
         k = max(0.08, 2.4 / dd)
         fr = EV.seated_sprite(spr, t, ph, hr, k, turn=turn, laugh=laugh)
         fr = EV.light(fr, t, who, tod)
@@ -236,9 +297,6 @@ def _seats_at(im, cam, t):
         im.alpha_composite(fr, (ox, oy))
         if who == "brody" and fr.width > 6:
             net_on_pack(im, fr, ox, oy)
-        elif who == "cal" and dd < 25:
-            tx, ty, _ = cam.proj(SX - 2.6, 0.3, Z_ + 1.0)
-            EV.BlendDraw(im).line([(sx - 0.6 * s_, gy - 0.36 * s_), (float(tx), float(ty))], fill=(26, 22, 24, 255), width=2)
 
 
 def s07(t):
@@ -361,6 +419,64 @@ def contact_sheet(path_):
 import fphands as FH
 
 
+BRODY_HANDS = 1.35                       # Brody is a big guy: broad palms, thick stubby fingers (fphands husky)
+MAIN, LEAD = (250, 248, 240, 225), (196, 226, 236, 170)   # mono mainline; thinner-looking clear fluoro leader
+
+
+def _pt(a, b, u):
+    return (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u)
+
+
+SWIVEL = _pt((96, 330), EV.PINCH, 0.42)                    # two-way barrel swivel joins mainline and leader
+
+
+def float_rig(img):
+    """Centre-pin float rig on the line, top to bottom: mainline -> FISHWAY stick float -> 3 split shots ->
+    two-way barrel swivel -> leader (continues through the pinch in leader_end)."""
+    lay = Image.new("RGBA", img.size)
+    d = ImageDraw.Draw(lay)
+    d.line([EV.LINE_TOP, (96, 330), SWIVEL], fill=MAIN, width=2)
+    d.line([SWIVEL, EV.PINCH], fill=LEAD, width=1)
+    img.alpha_composite(lay)
+    fb = _pt(EV.LINE_TOP, (96, 330), 0.42)                    # float lies along the line on the gravel
+    E.float_sprite(img, fb[0], fb[1], 74, lean=-26 / 210)
+    d = ImageDraw.Draw(img, "RGBA")
+    for u, r in ((0.74, 5), (0.84, 4.5), (0.93, 4)):          # split shot, bulk first then smaller droppers
+        x, y = _pt(EV.LINE_TOP, (96, 330), u)
+        d.ellipse([x - r - 1, y - r - 1, x + r + 1, y + r + 1], fill=(22, 22, 26, 255))
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(104, 106, 112, 255))
+        d.ellipse([x - r * 0.6, y - r * 0.7, x - r * 0.05, y - r * 0.15], fill=(176, 180, 188, 255))
+        d.line([(x - r, y), (x + r, y)], fill=(60, 60, 66, 255))                  # the pinched slot
+    sx, sy = SWIVEL                                            # swivel: eye, barrel, eye along the line direction
+    dx, dy = EV.PINCH[0] - 96, EV.PINCH[1] - 330
+    L = math.hypot(dx, dy)
+    ux, uy = dx / L, dy / L
+    for off, rr in ((-11, 3.6), (11, 3.6)):
+        cx, cy = sx + ux * off, sy + uy * off
+        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=(40, 40, 44, 255), width=2)
+    nx, ny = -uy, ux
+    bar = [(sx - ux * 7 + nx * 3.5, sy - uy * 7 + ny * 3.5), (sx + ux * 7 + nx * 3.5, sy + uy * 7 + ny * 3.5),
+           (sx + ux * 7 - nx * 3.5, sy + uy * 7 - ny * 3.5), (sx - ux * 7 - nx * 3.5, sy - uy * 7 - ny * 3.5)]
+    d.polygon(bar, fill=(150, 150, 158, 255), outline=(30, 30, 34, 255))
+    d.line([bar[0], bar[1]], fill=(222, 224, 230, 255))
+
+
+def leader_end(img):
+    """Leader from the pinch down to the tag end, finished with a small bronze bait hook (bead is pegged above it)."""
+    lay = Image.new("RGBA", img.size)
+    ImageDraw.Draw(lay).line([EV.PINCH, EV.TAG], fill=LEAD, width=1)
+    img.alpha_composite(lay)
+    d = ImageDraw.Draw(img, "RGBA")
+    hx, hy = EV.TAG
+    col, out = (178, 140, 72, 255), (40, 30, 20, 255)
+    for c, w in ((out, 4), (col, 2)):                           # eye, shank, bend and point
+        d.ellipse([hx - 4, hy - 4, hx + 4, hy + 4], outline=c, width=w - 1)
+        d.line([(hx, hy + 4), (hx + 2, hy + 30)], fill=c, width=w)
+        d.arc([hx - 10, hy + 20, hx + 6, hy + 40], 0, 180, fill=c, width=w)
+        d.line([(hx - 10, hy + 30), (hx - 9, hy + 22)], fill=c, width=w)
+    d.polygon([(hx - 9, hy + 22), (hx - 6, hy + 27), (hx - 11, hy + 26)], fill=col)   # barb
+
+
 def s04(t):
     """V2.1 bead change (same timing and props) with redrawn first-person hands: visible sleeves and wrists,
     back-of-hand knuckles and nails, a real index-and-thumb pinch."""
@@ -372,16 +488,12 @@ def s04(t):
     d = ImageDraw.Draw(img, "RGBA")
     d.line([(-20, 330), (110, -10)], fill=(30, 26, 28), width=6)                # rod lying on the gravel
     d.line([(-18, 326), (108, -12)], fill=(90, 84, 86), width=1)
-    lay = Image.new("RGBA", img.size)
-    ImageDraw.Draw(lay).line([EV.LINE_TOP, (96, 330), EV.PINCH], fill=(250, 248, 240, 220), width=1)
-    img.alpha_composite(lay)
+    float_rig(img)                                                             # mainline, float, shot, swivel, leader, hook
     if t < 0.35:
         EV.bead(d, *EV.on_line(0.45), EV.OLD)
     # left hand pinches the leader, sleeve coming in from the bottom-left
-    FH.hand(img, (-130, 1090), EV.PINCH, "pinch", side=-1)
-    lay = Image.new("RGBA", img.size)                                          # tag end hangs below the pinch
-    ImageDraw.Draw(lay).line([EV.PINCH, EV.TAG], fill=(250, 248, 240, 235), width=1)
-    img.alpha_composite(lay)
+    FH.hand(img, (-130, 1090), EV.PINCH, "pinch", side=-1, husky=BRODY_HANDS)
+    leader_end(img)                                                            # leader below the pinch, down to the hook
     d = ImageDraw.Draw(img, "RGBA")
     if held and held[0] == "new_on":
         EV.bead(d, *held[1], EV.BEADS[EV.CHART])
@@ -396,7 +508,7 @@ def s04(t):
             d.line([(gx, gy - r), (gx, gy + r)], fill=(255, 255, 230, 230))
     # right hand: fingertips on the target (the pinch point carries the bead)
     tgt = (float(tip[0]), float(tip[1]))
-    FH.hand(img, (700, 1080), tgt, "pinch" if grip == "pinch" else "open", side=1)
+    FH.hand(img, (700, 1080), tgt, "pinch" if grip == "pinch" else "open", side=1, husky=BRODY_HANDS)
     if held and held[0] in ("old", "new"):
         EV.bead(ImageDraw.Draw(img, "RGBA"), held[1][0], held[1][1], EV.OLD if held[0] == "old" else EV.BEADS[EV.CHART])
     out = Image.new("RGBA", img.size)

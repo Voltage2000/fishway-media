@@ -79,3 +79,19 @@
 - **Fix:** the extra net is removed from every front-facing Brody pose, including the crouch at the truck. Those shots now use his original art only.
 - **Unchanged:** the extra net stays only where his art shows no net: the rear walk and the seated sunset.
 - **Re-render:** only the arrival and defeat frames.
+
+## V3.2 fix pass (7 Dec 2026): gear, hands, float rig, rods
+
+Bug-fix only. Same pacing, audio, environments, branding, camera angles and drone end card. Only these scenes were re-rendered:
+arrival (0-5 s), trail (5-9.5 s), bead change (14.5-18.25 s), defeat (23.25-28.25 s), sunset and drone (28.25 s to end).
+Pre-fix video kept as `FISHWAY_WHAT_FISHING_FEELS_LIKE_EP02_V3_2_PRE_FIX.mp4`; pre-fix frames in `/tmp/e2/pre_dec7/`.
+
+| Time | Issue | Fix |
+|---|---|---|
+| 5-9 s | Brody's net and rod bundle tore away from the pack while walking, and a yellow strip flickered at his neck | Walk rig's separate pack and gear springs fused into the body for EP02 only (`_rigid_pack`); 1 px shoulder/hip/hem shears switched off for Brody. `tools/walkrig.py` unchanged |
+| 14-18 s | Thin hands for Brody; bare line with no rig | `fphands.hand(..., husky=1.35)`: broader palms, thicker stubbier fingers, wider cuffs. Full float rig drawn: mainline, FISHWAY stick float, 3 split shots, two-way barrel swivel, clear leader, bait hook at the tag end |
+| 23-27 s | Brody's net cut flat at the left edge; Cal's rod floating beside him | `brody_net_fix.py` completes the net from the matching think pose (canvas widened both sides; canonical PNGs untouched). Cal holds the rod in his left hand in every pose, butt below the fist, fingers drawn back over the grip so it sits in front of the body |
+| 28 s-end | Cal's rod line ran from the log across his body to his head | Rod now propped beside the log to his right, tip out over the water, drawn behind him; same in the drone frames |
+| 0-5 s (caught) | Cal's rod vanished when he switched from idle to talking/nodding | Same held-rod helper, rod stays in hand through all three poses |
+
+Checks: every re-rendered frame scanned for frame-to-frame jumps (only spikes are the planned pose changes at 2.4 s, 25.0 s and 26.25 s); contact sheets and close crops of Brody's pack across a full stride, Cal's grip in all poses, the rig and the sunset/drone rod reviewed. Local render, no paid credits.
