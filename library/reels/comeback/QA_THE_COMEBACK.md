@@ -13,3 +13,8 @@ Known limits:
 - Shot D is dark and the rod is thin; the glint helps but it is the weakest shot.
 
 Honest score: 84/100 (below the 90 target; see limits above).
+
+## MJ version (owner request, 2026-12-09)
+`FISHWAY_THE_COMEBACK_MJ_NO_MUSIC.mp4` (30 fps), `_MJ_60FPS_NO_MUSIC.mp4`, `_MJ_NO_AUDIO.mp4`, `_MJ_COVER.png`; code `reels/comeback/comeback_mj.py`.
+Same iMessage screen and timing; the video is the owner-supplied Michael Jordan bench photo with four cuts: wide push-in (2.5-5.0), hands and cup close-up (5.0-6.8), bowed-head close-up (6.8-8.6), wide push-in to the end (8.6-11.5). Sound: message pop + send swoosh only.
+Rights: the photo and Jordan's likeness are third-party; owner chose to use them on the brand account and accepted the risk. Close-ups are about 2.5x upscales of a 700x875 photo, so they are slightly soft.
