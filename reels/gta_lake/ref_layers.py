@@ -12,6 +12,7 @@ Layers (all RGBA, reference pixel units, same 1536 x 1024 frame plus extensions)
 Hidden areas behind nearer layers are filled from their own surroundings (row-wise for water, nearby patches
 for grass), so camera parallax never reveals a hole.
 """
+import math
 import os
 
 import cv2
@@ -105,6 +106,75 @@ def grabcut(im, rect, bg=(), fg=()):
     return m
 
 
+def refine_char(m, rgb, no_add, keep_band, band, hand, T=70, reach=10, erase=(), fill_small=0, rod_tip=None, stub=11):
+    """Restore character pixels GrabCut missed (skin, golden rim light, hand) and fill interior holes,
+    by comparing each pixel near the silhouette with an estimate of the background behind it.
+      m        GrabCut mask (bool)
+      no_add   where nothing may be added (grass: its texture is too close to the rim light)
+      band     the rod band (the redrawn rod replaces those pixels) - except within keep_band px of the hand
+    Genuine gaps (water seen through the net, between the legs) stay transparent because they match the water."""
+    H, W = m.shape
+    big = cv2.dilate(m.astype(np.uint8), np.ones((51, 51), np.uint8)).astype(bool)
+    bg_est = rowfill(rgb, big, ~big)                    # per row: the water / shore next to the character
+    dev = np.abs(rgb - bg_est).sum(-1)
+    fg = dev > T
+    yy, xx = np.mgrid[0:H, 0:W]
+    near_hand = (xx - hand[0]) ** 2 + (yy - hand[1]) ** 2 < keep_band ** 2
+    ring = cv2.dilate(m.astype(np.uint8), np.ones((2 * reach + 1, 2 * reach + 1), np.uint8)).astype(bool) & ~m
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    skin_rim = (r > 150) & (r - b > 60) & (g > 60)            # skin, golden rim light
+    outline = rgb.mean(-1) < 70                                 # dark outline, hair, beard
+    bg_warm = (bg_est[..., 0] > 200) & (bg_est[..., 1] > 140) & (bg_est[..., 2] < 150)  # bright sun glitter behind
+    skin_rim &= ~bg_warm
+    orange_rim = skin_rim & (r - g > 70)                        # over the grass: only the orange rim, not yellow grass
+    add = ring & fg & ~((b > 110) & (r > 190) & (r - g > 70)) & ((skin_rim | outline) & ~no_add | orange_rim & no_add) & ~(band & ~near_hand)
+    # no loose specks or spikes: an added pixel must sit where a 5x5 disc fits inside the new silhouette
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    solid = cv2.morphologyEx((m | add).astype(np.uint8), cv2.MORPH_OPEN, disc).astype(bool)
+    add &= solid
+    # grass GrabCut kept between the boots / at the soles is environment, not character
+    grass = no_add & m & (((g > 90) & (r - g < 55) & (b < 90)) | ((g >= r - 12) & (g > b + 15) & (g > 45)) | ((g >= r) & (g > b) & (rgb.mean(-1) > 22)))
+    m = m & ~cv2.morphologyEx(grass.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)).astype(bool)
+    # water GrabCut kept along the edge (matches the water beside it, not the outline / skin / rim)
+    edge_zone = m & ~cv2.erode(m.astype(np.uint8), np.ones((25, 25), np.uint8)).astype(bool)
+    pink_water = (b > 110) & (r > 190) & (r - g > 70)          # sunset-pink lake: bluer than any skin or rim pixel
+    glitter = (r > 230) & (b > 75) & cv2.dilate(bg_warm.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+    water_like = edge_zone & ((dev < 45) | pink_water | glitter) & ~outline & ~no_add
+    water_like = cv2.morphologyEx(water_like.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)).astype(bool)
+    # only water reachable from outside the silhouette is removed (never interior pixels like a mauve hoodie)
+    n3, lab3 = cv2.connectedComponents((water_like | ~m).astype(np.uint8), connectivity=4)
+    outside = np.unique(lab3[~m])
+    m = m & ~(water_like & np.isin(lab3, outside))
+    # spikes GrabCut kept outside the outline (scenery colours, too thin for a 5x5 disc) go too
+    solid_m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, disc).astype(bool)
+    m = m & ~(~solid_m & ~outline & ~skin_rim)
+    out = m | add
+    # keep only what connects to the body
+    n, lab, st, _ = cv2.connectedComponentsWithStats(out.astype(np.uint8), connectivity=8)
+    out = lab == 1 + np.argmax(st[1:, 4])
+    # interior holes: fill those that are character pixels, keep those that look like the background
+    inv = (~out).astype(np.uint8)
+    n2, lab2, st2, _ = cv2.connectedComponentsWithStats(inv, connectivity=4)
+    border = set(np.unique(np.concatenate([lab2[0], lab2[-1], lab2[:, 0], lab2[:, -1]])))
+    for i in range(1, n2):
+        if i in border:
+            continue
+        hole = lab2 == i
+        if fg[hole].mean() > 0.5 or st2[i, 4] < max(6, fill_small):
+            out |= hole
+        else:
+            out |= hole & fg
+    for pts in erase:                                           # hand-checked scenery pixels outside the outline
+        out &= ~poly_mask((H, W), pts)
+    if rod_tip is not None:
+        # the painted rod is redrawn every frame from the hand: keep only the short stub held in the fist
+        dx, dy = rod_tip[0] - hand[0], rod_tip[1] - hand[1]
+        L = math.hypot(dx, dy)
+        proj = ((xx - hand[0]) * dx + (yy - hand[1]) * dy) / L
+        out &= ~(band & (proj > stub))
+    return out
+
+
 def build():
     os.makedirs(OUT, exist_ok=True)
     bgr = cv2.imread(REF)
@@ -117,9 +187,6 @@ def build():
     cal = grabcut(bgr, (345, 385, 240, 530))
     bro = grabcut(bgr, (830, 380, 300, 535), bg=[(830, 400, 918, 500), (830, 790, 885, 845), (830, 380, 1130, 392)],
                   fg=[(992, 445, 1034, 512)])
-    chars = cal | bro
-    chars_d = cv2.dilate(chars.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
-
     # ---------------------------------------------------------------- the rods and lines (removed everywhere; redrawn)
     band = np.zeros((H, W), np.uint8)
     for pts, wdt in [([(548, 600), (600, 540), (660, 476), (724, 426)], 30), ([(722, 428), (722, 775)], 12),
@@ -129,6 +196,19 @@ def build():
     rowmed = cv2.medianBlur(bgr, 21)[..., ::-1].astype(np.float32)     # what the water looks like around each pixel
     dev = np.abs(rgb - rowmed).sum(-1)
     rods = band & (dev > 55)
+    band = band.astype(bool)
+    # restore skin, rim light and hands GrabCut missed (grass below the shore is left to GrabCut)
+    xs0 = np.arange(W)
+    grass_y = np.interp(xs0, [0, 560, 584, 830, 1150], [700, 700, 715, 730, 730])
+    no_add = np.arange(H)[:, None] >= grass_y[None, :]
+    cal = refine_char(cal, rgb, no_add, 26, band, (553, 594), rod_tip=(724, 427),
+                     fill_small=150,          # Cal carries nothing see-through: small interior gaps are fabric
+                     erase=[[(345 + x, 385 + y) for x, y in pts] for pts in
+                            [[(118, 0), (152, 0), (152, 15), (140, 13), (128, 8), (118, 6)],      # cliff tree tips above the cap
+                             [(45, 15), (66, 15), (65, 22), (62, 27), (59, 32), (58, 40), (45, 40)]]])
+    bro = refine_char(bro, rgb, no_add, 26, band, (1100, 580), rod_tip=(1253, 413))
+    chars = cal | bro
+    chars_d = cv2.dilate(chars.astype(np.uint8), np.ones((13, 13), np.uint8)).astype(bool)   # covers the rim glow too
     rods = cv2.dilate(rods.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & band & ~chars
 
     # ---------------------------------------------------------------- pine
@@ -210,8 +290,13 @@ def build():
     cliffs_rgb = rgb.copy()
     behind = pine & cliffs
     cl_hole = behind | (pine & (np.arange(H)[:, None] >= 170) & (xs[None, :] < 470)) | (chars_d & cliffs)
-    cliffs_rgb, _ = patchfill(cliffs_rgb, cl_hole, [(0, 40), (60, 0), (0, -40), (90, 20), (120, 0), (0, 80), (-120, 0)],
+    # behind Cal: the rock faces are vertical, so copy from close sideways neighbours first
+    ch_hole = chars_d & cliffs
+    cliffs_rgb, _ = patchfill(cliffs_rgb, ch_hole, [(-22, 0), (22, 0), (-40, 0), (40, 0), (-60, 0), (60, 0), (-90, 0)],
                               valid=cliffs & ~cl_hole)
+    cl_hole2 = cl_hole & ~ch_hole
+    cliffs_rgb, _ = patchfill(cliffs_rgb, cl_hole2, [(0, 40), (60, 0), (0, -40), (90, 20), (120, 0), (0, 80), (-120, 0)],
+                              valid=cliffs & ~cl_hole2)
     cl_alpha = cliffs | (pine & (np.arange(H)[:, None] >= 170) & (np.arange(H)[:, None] < 453) & (xs[None, :] < 470))
     save("cliffs", cliffs_rgb, cl_alpha)
 
@@ -237,7 +322,7 @@ def build():
     vis = ~(pine | cl_alpha | chars_d | rods | cloud | birds) & (yy < 411)
     sky_out = np.where(vis[..., None], rgb, sky)
     near_h = (chars_d | rods) & (yy < 411) & (yy > 240)
-    filled, _ = patchfill(rgb, near_h, [(-160, 0), (160, 0), (-240, 0), (240, 0)], valid=vis)
+    filled = rowfill(rgb, near_h, vis)                  # same-row haze/water, never trees from elsewhere
     sky_out[near_h] = filled[near_h]
     save("sky", sky_out, np.ones((H, W), bool))
 

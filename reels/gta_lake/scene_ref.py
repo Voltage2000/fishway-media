@@ -20,6 +20,7 @@ import sys
 
 import cv2
 import numpy as np
+from rig import Rig
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 D = os.path.dirname(os.path.abspath(__file__))
@@ -211,6 +212,17 @@ class Scene:
         self.glitter = ((lk > 190) & (np.abs(xx - PAD - 870) < 150) & (yy > 412) & (yy < 760)).astype(np.float32)
         self.cal = premul(load("cal"))
         self.bro = premul(load("brody"))
+        # cut-out rigs (sprite px): head pivots at the neck, rod forearm at the elbow
+        self.rig_cal = Rig(load("cal"), feet=(117, 520), hand=(208, 209), neck=(112, 108), elbow=(172, 232),
+                           head_poly=[(30, 0), (200, 0), (200, 50), (172, 58), (165, 100), (152, 116), (120, 110),
+                                      (70, 106), (30, 92)],
+                           arm_poly=[(168, 172), (205, 180), (240, 165), (240, 265), (178, 262), (165, 240)],
+                           phase=0.0, breath_period=3.7, look_period=6.3, arm_period=4.4, lift_at=2.0)
+        self.rig_bro = Rig(load("brody"), feet=(155, 525), hand=(270, 200), neck=(150, 115), elbow=(242, 254),
+                           head_poly=[(80, 0), (235, 0), (235, 95), (210, 128), (175, 124), (150, 113), (92, 113),
+                                      (78, 80)],
+                           arm_poly=[(235, 175), (262, 180), (300, 150), (300, 272), (255, 272), (232, 250)],
+                           phase=1.9, breath_period=4.2, look_period=7.1, arm_period=5.0, lift_at=5.5)
         self.cal_box = (345, 385)                       # top-left of each sprite in the reference
         self.bro_box = (830, 380)
         # anchors (reference px): where the feet stand and where the rod hand is
@@ -304,29 +316,21 @@ class Scene:
 
     def char_ref(self, which, t):
         """The animated sprite + rod + line at reference scale (premultiplied RGBA) and its top-left in ref px."""
-        spr = self.cal if which == "cal" else self.bro
+        rig = self.rig_cal if which == "cal" else self.rig_bro
         ox, oy = self.cal_box if which == "cal" else self.bro_box
         fx, fy = self.cal_feet if which == "cal" else self.bro_feet
         hx, hy = self.cal_hand if which == "cal" else self.bro_hand
         tx, ty = self.cal_tip if which == "cal" else self.bro_tip
-        h, w = spr.shape[:2]
+        h, w = rig.h, rig.w
         dist = float(dist_of_row(fy))
-        # idle: breathing lifts the chest, a slow weight shift sways the upper body; feet stay planted
-        ph = 0.0 if which == "cal" else 1.9
-        br = 0.9 * (0.5 + 0.5 * math.sin(2 * math.pi * t / (3.7 if which == "cal" else 4.2) + ph))
-        ws = 0.9 * math.sin(2 * math.pi * t / 7.3 + ph)
-        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-        waist = (fy - oy) * 0.58
-        up = np.clip((waist - yy) / (waist * 0.6), 0, 1)
-        legs = np.clip(((fy - oy) - yy) / ((fy - oy) * 0.9), 0, 1)
-        moved = cv2.remap(spr, xx - ws * legs, yy + br * up, cv2.INTER_LINEAR)
-        # rod: pivots in the hand, small breathing of the tip and an occasional lift
-        lift = max(0.0, math.sin(2 * math.pi * (t - (2.0 if which == "cal" else 5.5)) / 9.0)) ** 6
-        ang = math.radians(0.8 * math.sin(2 * math.pi * t / 4.4 + ph) + 3.0 * lift)
+        # idle from the rig: breathing, weight shift, head look-around, elbow adjustments; feet stay planted
+        moved, hand_s, rod_ang, ws, br = rig.pose(t)
+        hand = (hand_s[0] + ox, hand_s[1] + oy)
+        ph = rig.ph
+        ang = math.radians(rod_ang)
         vx, vy = tx - hx, ty - hy
         rx, ry = vx * math.cos(ang) + vy * math.sin(ang), -vx * math.sin(ang) + vy * math.cos(ang)
-        tip = (hx + rx + ws, hy + ry - br)
-        hand = (hx + ws * 0.8, hy - br * 0.8)
+        tip = (hand[0] + rx, hand[1] + ry)
         # draw the rod and line on a reference-scale overlay around the sprite, then project with the sprite
         pad = 260
         ov = Image.new("RGBA", (w + 2 * pad, h + 2 * pad))
