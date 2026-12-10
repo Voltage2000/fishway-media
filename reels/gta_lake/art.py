@@ -206,7 +206,7 @@ GRANITE = [(0.0, (40, 30, 52)), (0.25, (74, 54, 76)), (0.45, (116, 82, 96)), (0.
            (0.82, (214, 148, 122)), (1.0, (250, 196, 140))]
 
 
-def granite(h, w, mask, seed, light_side, lit_band=10, warm=1.0, joints=17, base=0.32):
+def granite(h, w, mask, seed, light_side, lit_band=10, warm=1.0, joints=17, base=0.32, streaks=0):
     """Shade a granite mass: blocky facets, near-horizontal sheeting joints, cracks, lichen, warm light on the
     edge that faces the sun. Returns RGB float."""
     r = rng0(seed)
@@ -241,6 +241,23 @@ def granite(h, w, mask, seed, light_side, lit_band=10, warm=1.0, joints=17, base
     v = np.where(jl & mask, v - 0.2, v)
     v = quant(np.clip(v, 0, 1), 7, dither(h, w) * 0.25)
     rgb = ramp(GRANITE, v)
+    # plate-to-plate colour variety: some plates pinker (feldspar), some greyer, a few with a green-grey lichen cast
+    hsh = (lev * 0.7548776662) % 1.0
+    tint = np.stack([1 + 0.10 * (hsh - 0.5), 1 - 0.04 * (hsh - 0.5), 1 - 0.10 * (hsh - 0.5)], -1)
+    rgb = rgb * tint
+    grey = (hsh > 0.82)
+    rgb[grey & mask] = rgb[grey & mask] * 0.75 + rgb[grey & mask].mean(-1, keepdims=True) * 0.25
+    # dark water streaks running down the face below ledges (very typical of Shield cliffs)
+    for _ in range(streaks):
+        x, y0 = int(r.integers(0, w)), int(r.integers(0, max(1, h // 2)))
+        ln, wd = int(r.integers(h // 8, h // 3)), int(r.integers(1, 4))
+        for y in range(y0, min(h, y0 + ln)):
+            fade = 1 - (y - y0) / ln
+            xs_ = slice(max(0, x), min(w, x + wd))
+            mm = mask[y, xs_]
+            rgb[y, xs_][mm] = rgb[y, xs_][mm] * (1 - 0.28 * fade)
+            if r.random() < 0.15:
+                x += r.choice([-1, 1])
     # cracks: short vertical-ish dark walks
     for _ in range(int(w * h / 900)):
         x, y = r.integers(0, w), r.integers(0, h)
@@ -275,7 +292,7 @@ def cliff(width, height, side, seed, look, d, face_frac=0.6, top_frac=0.22, tree
     rock = (xs < face[:, None]) if side < 0 else (xs > (w - face)[:, None])
     rock &= rows[:, None] >= top[None, :]
     rock = cv2.morphologyEx(rock.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)).astype(bool)   # no slivers
-    rgb = granite(h, w, rock, seed, -side, lit_band=14, warm=warm)
+    rgb = granite(h, w, rock, seed, -side, lit_band=14, warm=warm, streaks=int(w * 0.25))
     first = np.argmax(rock, 0)
     prof = np.where(rock.any(0), first, h + 5).astype(float)
     trees = treeline(w, h, prof + 2, tree_h, seed + 5, density=1.0, pines=0.0, floor=int(tree_h * 0.8))
@@ -404,19 +421,19 @@ def white_pine(height, seed, look, lean=1):
         u = k / 24
         x = base_x + lean * (math.sin(u * 2.4) * height * 0.05 + u * u * height * 0.06)
         pts.append((x, height - 1 - u * height * 0.97))
-    tiers = sorted(list(r.uniform(0.24, 0.97, 9)) + [0.99])
+    tiers = sorted(list(r.uniform(0.34, 0.97, 10)) + [0.99])
     dark, mid, light = (20, 36, 34), (30, 52, 44), (46, 72, 54)
     for j, tu in enumerate(tiers):                                   # branch masses (drawn before the trunk top)
         i = int(tu * 24)
         tx, ty = pts[i]
-        ln = height * r.uniform(0.20, 0.34) * (1.15 - 0.55 * tu)
+        ln = height * r.uniform(0.18, 0.36) * (1.2 - 0.6 * tu)
         back = ln * r.uniform(0.10, 0.25)
-        thick = height * r.uniform(0.035, 0.055)
+        thick = height * r.uniform(0.05, 0.075)
         d.line([(tx, ty), (tx + lean * ln * 0.85, ty - thick * 0.3)], fill=(40, 26, 24), width=3)
-        nclump = int(r.integers(2, 5))
+        nclump = int(r.integers(3, 6))
         for c in range(nclump):                                  # separate needle clumps along the branch, with gaps
             u0 = c / nclump + r.uniform(0, 0.12)
-            cl = ln / nclump * r.uniform(0.6, 0.95)
+            cl = ln / nclump * r.uniform(0.75, 1.1)
             cy0 = ty - thick * 0.5 * u0 + r.uniform(-thick * 0.4, thick * 0.4)
             for k in range(max(2, int(cl / 2.5))):
                 u = k / max(1, cl / 2.5)
@@ -442,6 +459,15 @@ def white_pine(height, seed, look, lean=1):
     for k in range(1, 4):
         below |= np.vstack([np.zeros((k, w), bool), up[:-k]])
     rgb[leaf & below] = light
+    # needle strokes: short horizontal dashes of lighter green and a few warm-lit tips
+    rr = rng0(seed + 5)
+    ys_, xs_ = np.nonzero(leaf)
+    for i in rr.choice(len(ys_), size=len(ys_) // 9, replace=False):
+        y, x = ys_[i], xs_[i]
+        c = (58, 88, 60) if rr.random() < 0.8 else (176, 140, 80)
+        for dx in range(int(rr.integers(1, 4))):
+            if x + dx < w and leaf[y, x + dx]:
+                rgb[y, x + dx] = c
     trunk = (al > 0) & ~leaf
     tside = edge(al * trunk, -lean, 0) & trunk
     rgb[tside] = (150, 86, 56)
@@ -495,3 +521,24 @@ def fore_shelf(width, height, seed, look, boulders=6, base=26, amp=14):
     rgb = rim(rgb, al * 255, look.rim, -1, top=0.75, sidek=0.2)
     rgb[height - 3:] *= 0.6
     return to_img(rgb, al * 255), np.argmax(al, 0)
+
+
+def forest_edge(width, height, seed, look, d, side, tree_h):
+    """The boreal forest edge standing back from the shore rock: a dense wall of spruce and fir, its sunward
+    tips lit, its base in deep shadow. side = which shore (-1 left, +1 right)."""
+    r = rng0(seed)
+    prof = height - 3 - np.abs(fbm1(width, seed, 4, 30)) * tree_h * 0.35
+    m = treeline(width, height, prof, tree_h, seed + 1, density=1.25, pines=0.0)
+    hh = np.arange(height)[:, None] / height
+    rgb = np.zeros((height, width, 3), np.float32) + np.array(look.tree, np.float32)
+    n = fbm2(height, width, seed + 2, scale=3, octaves=2)
+    rgb[(n > 0.25) & m] = (30, 50, 46)
+    rgb *= (1.05 - 0.45 * hh)[..., None]
+    # fade the edge nearest the lake so the trees thin out onto the rock instead of ending in a straight cut
+    xs = np.arange(width)[None, :]
+    edge_x = xs if side > 0 else (width - 1 - xs)
+    thin = r.random((height, width)) < np.clip(1 - edge_x / (width * 0.08), 0, 1) * 0.9
+    m = m & ~thin
+    rgb = rim(rgb, m * 255, look.rim, -side, top=0.6, sidek=0.4)
+    rgb = haze(rgb, atmos(d), look.haze)
+    return to_img(rgb, m * 255)
