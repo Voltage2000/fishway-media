@@ -106,6 +106,34 @@ def grabcut(im, rect, bg=(), fg=()):
     return m
 
 
+def span_fill(img, hole, valid, reach=40):
+    """Fill small holes in a smooth area: per row, blend between the nearest valid pixels within `reach` px on the
+    left and right; rows with no valid neighbour nearby are filled from the rows above/below afterwards."""
+    out = img.copy()
+    left_over = np.zeros_like(hole)
+    for y in np.nonzero(hole.any(1))[0]:
+        hx = np.nonzero(hole[y])[0]
+        for run in np.split(hx, np.nonzero(np.diff(hx) > 1)[0] + 1):
+            a, b = run[0], run[-1]
+            lv = [x for x in range(a - 1, max(-1, a - 1 - reach), -1) if valid[y, x]]
+            rv = [x for x in range(b + 1, min(img.shape[1], b + 1 + reach)) if valid[y, x]]
+            if lv and rv:
+                xl, xr = lv[0], rv[0]
+                k = ((run - xl) / (xr - xl))[:, None]
+                out[y, run] = img[y, xl] * (1 - k) + img[y, xr] * k
+            elif lv or rv:
+                out[y, run] = img[y, (lv or rv)[0]]
+            else:
+                left_over[y, run] = True
+    for x in np.nonzero(left_over.any(0))[0]:
+        ys = np.nonzero(left_over[:, x])[0]
+        for run in np.split(ys, np.nonzero(np.diff(ys) > 1)[0] + 1):
+            a, b = max(run[0] - 1, 0), min(run[-1] + 1, img.shape[0] - 1)
+            k = ((run - a) / max(b - a, 1))[:, None]
+            out[run, x] = out[a, x] * (1 - k) + out[b, x] * k
+    return out
+
+
 def refine_char(m, rgb, no_add, keep_band, band, hand, T=70, reach=10, erase=(), fill_small=0, rod_tip=None, stub=11):
     """Restore character pixels GrabCut missed (skin, golden rim light, hand) and fill interior holes,
     by comparing each pixel near the silhouette with an estimate of the background behind it.
@@ -263,7 +291,6 @@ def build():
     sky[sun & (yy < 330)] = rgb[sun & (yy < 330)]
     diff = lum - sky_base.mean(-1)
     cloud = (diff > 14) & (yy < 268) & ~pine & ~sun
-    cloud[:, :500] &= yy[:, :500] < 150
     cloud = cv2.morphologyEx(cloud.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)).astype(bool)
     cloud = cv2.dilate(cloud.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & (yy < 268) & ~pine
     birds = (diff < -22) & (xx > 560) & (xx < 700) & (yy > 190) & (yy < 240)
@@ -299,6 +326,17 @@ def build():
                               valid=cliffs & ~cl_hole2)
     cl_alpha = cliffs | (pine & (np.arange(H)[:, None] >= 170) & (np.arange(H)[:, None] < 453) & (xs[None, :] < 470))
     save("cliffs", cliffs_rgb, cl_alpha)
+    # clouds over the cliffs side: whole clouds drift (no static/moving split), never the cliff tops themselves
+    cloud &= ~cv2.dilate(cl_alpha.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+    cloud &= ~cv2.dilate(birds.astype(np.uint8), np.ones((11, 11), np.uint8)).astype(bool)   # no bird edges drifting
+    # only clearly visible clouds drift; faint haze streaks stay in the sky as the real pixels (no reveal of the fit)
+    nc, clab, cst, _ = cv2.connectedComponentsWithStats(cloud.astype(np.uint8), connectivity=8)
+    peak = np.zeros(nc)
+    np.maximum.at(peak, clab[cloud], diff[cloud])
+    keep_c = (peak >= 35) & (cst[:, 4] >= 30)
+    keep_c[0] = False
+    cloud = keep_c[clab]
+    save("clouds", rgb, cloud)
 
     # ---------------------------------------------------------------- far (mountains, far forest, islands)
     far = np.zeros((H, W), bool)
@@ -319,11 +357,17 @@ def build():
     save("far", far_rgb, far)
     # sky: the real reference sky wherever it is visible, the smooth fit only behind clouds and land
     # (the mountains, far forest and islands stay in the sky layer: at that distance they do not shift against it)
-    vis = ~(pine | cl_alpha | chars_d | rods | cloud | birds) & (yy < 411)
+    vis = ~(pine | cl_alpha | chars_d | rods | cloud | birds) & (yy <= 412)    # incl. the waterline rows
     sky_out = np.where(vis[..., None], rgb, sky)
     near_h = (chars_d | rods) & (yy < 411) & (yy > 240)
     filled = rowfill(rgb, near_h, vis)                  # same-row haze/water, never trees from elsewhere
     sky_out[near_h] = filled[near_h]
+    # where the painted birds were (they are replaced by animated ones): the real sky beside them, same row
+    birds_w = cv2.dilate(birds.astype(np.uint8), np.ones((11, 11), np.uint8)).astype(bool)   # incl. their soft edges (same area the clouds layer leaves out)
+    # same-row real sky (the faint haze streak runs straight through where the birds were)
+    src_ok = vis & ~birds_w & ~cv2.dilate(cloud.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
+    bird_fill = span_fill(rgb, birds_w, src_ok)
+    sky_out[birds_w] = bird_fill[birds_w]
     save("sky", sky_out, np.ones((H, W), bool))
 
     # ---------------------------------------------------------------- ground (in front of the lake)
@@ -351,6 +395,10 @@ def build():
     gr_rgb, left = patchfill(gr_rgb, hole, [(-250, 0), (250, 0), (-170, 6), (170, 6), (-330, 0), (330, 0), (0, 40)],
                              valid=valid)
     g_alpha = ground & ~(chars_d & ~under)
+    # between and around the legs (which barely move) the original artwork shows through, not a reconstruction
+    leg_keep = chars_d & (yy > 700) & ~rods          # incl. under the legs: soft edges reveal matching colour
+    gr_rgb[leg_keep] = rgb[leg_keep]
+    g_alpha = g_alpha | leg_keep
     save("ground", gr_rgb, g_alpha)
 
     # ---------------------------------------------------------------- lake

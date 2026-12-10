@@ -132,6 +132,7 @@ def extend_ground(ground):
         out[y:y1] = out[y:y1] * (1 - blend) + strip[:seg_h] * blend
         out[y:y1, :, 3] = 255
         y += bh - 24
+    out[:h] = ground                                # the artwork itself is never blended with the extension
     left = cv2.copyMakeBorder(out, 0, 0, GPAD, 0, cv2.BORDER_REFLECT)
     parts = [left, out[:, 560:860], out[:, 1300:1536][:, ::-1], out[:, 200:400],
              out[:, 900:1200][:, ::-1], out[:, 400:560], out[:, 600:900][:, ::-1]]
