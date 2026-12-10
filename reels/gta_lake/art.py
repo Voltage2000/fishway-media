@@ -542,3 +542,83 @@ def forest_edge(width, height, seed, look, d, side, tree_h):
     rgb = rim(rgb, m * 255, look.rim, -side, top=0.6, sidek=0.4)
     rgb = haze(rgb, atmos(d), look.haze)
     return to_img(rgb, m * 255)
+
+
+def mountains(width, height, seed, look, d, peaks, base_col, sun_x_img, detail=0.12):
+    """A distant mountain range: peaks [(x_frac, height_frac, width_frac)], sunlit faces warm, shadow faces
+    violet, gullies running down the slopes, mist pooling at the base."""
+    xs = np.arange(width, dtype=np.float32)
+    prof = np.zeros(width, np.float32)
+    for xf, hf, wf in peaks:
+        u = np.abs(xs / width - xf) / wf
+        prof = np.maximum(prof, hf * np.clip(1 - u, 0, 1) ** 1.15)
+    prof += fbm1(width, seed, 6, 10) * detail * prof.max() * 0.35 + fbm1(width, seed + 1, 4, 3) * 0.01
+    top = height - prof * height
+    rows = np.arange(height, dtype=np.float32)[:, None]
+    m = rows >= top[None, :]
+    slope = np.gradient(top)                                       # >0: going down to the right
+    # light: faces turned toward the sun (which sits at sun_x_img) are lit
+    toward = np.sign(sun_x_img - xs)                               # +1 if the sun is to the right
+    face = -slope * toward
+    gx = np.clip(xs[None, :] + (rows - top[None, :]) * 0.55 * np.sign(slope)[None, :], 0, width - 1).astype(int)
+    lit = np.clip(0.5 + 1.6 * face[gx], 0, 1)
+    gul = cv2.resize(fbm2(max(4, height // 6), width, seed + 3, scale=3, octaves=2), (width, height),
+                     interpolation=cv2.INTER_CUBIC)                # vertical gullies
+    lit = np.clip(lit + gul * 0.25, 0, 1)
+    depth = np.clip((rows - top[None, :]) / (height * 0.5), 0, 1)
+    shade_c = np.array((96, 62, 120), np.float32)
+    lit_c = np.array((232, 150, 124), np.float32)
+    base = np.array(base_col, np.float32)
+    v = quant(lit, 5, dither(height, width) * 0.4)
+    rgb = shade_c * (1 - v[..., None]) + lit_c * v[..., None]
+    rgb = rgb * 0.55 + base * 0.45
+    mist_c = np.array(look.haze, np.float32)
+    rgb = rgb * (1 - depth[..., None] * 0.75) + mist_c * (depth[..., None] * 0.75)   # haze pooling low
+    rgb = rim(rgb, m * 255, look.rim, 1 if sun_x_img > width / 2 else -1, top=0.45, sidek=0.0)
+    rgb = haze(rgb, atmos(d) * 0.55, look.haze_far)
+    return to_img(rgb, m * 255)
+
+
+def backlit_rock(w, h, seed, look, pts=None):
+    """A large, individually shaped shoreline boulder, backlit by the low sun: cool shadowed body, a golden rim
+    along its top, a sky-lit top surface and a little moss."""
+    r = rng0(seed)
+    if pts is None:
+        k = 9
+        ang = np.linspace(np.pi, 2 * np.pi, k)
+        rad = r.uniform(0.75, 1.0, k)
+        pts = [((0.5 + 0.5 * math.cos(a) * rr) * (w - 1), (1 + math.sin(a) * rr) * (h - 1)) for a, rr in zip(ang, rad)]
+        pts = [(0, h - 1)] + pts + [(w - 1, h - 1)]
+    big = Image.new("L", (w * 4, h * 4))
+    ImageDraw.Draw(big).polygon([(x * 4, y * 4) for x, y in pts], fill=255)
+    big = big.filter(__import__("PIL.ImageFilter", fromlist=["x"]).GaussianBlur(5))
+    m = np.asarray(big.resize((w, h), Image.BOX)) > 110
+    dist = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 3)
+    dome = np.sqrt(np.clip(dist / max(1, dist.max()), 0, 1))
+    topd = cv2.distanceTransform(np.pad(m.astype(np.uint8), ((1, 0), (0, 0))), cv2.DIST_L1, 3)[1:]
+    sky = np.clip(1 - topd / (h * 0.35), 0, 1) * dome
+    n = fbm2(h, w, seed, scale=6, octaves=2)
+    v = 0.22 + 0.35 * sky + 0.12 * dome + 0.06 * n
+    v = quant(np.clip(v, 0, 1), 7, dither(h, w) * 0.35)
+    stops = [(0.0, (40, 28, 52)), (0.3, (76, 54, 82)), (0.5, (124, 88, 104)), (0.7, (188, 132, 120)), (1.0, (244, 196, 150))]
+    rgb = ramp(stops, v)
+    moss = (n > 0.25) & (topd < h * 0.25) & m
+    rgb[moss] = rgb[moss] * 0.5 + np.array((70, 96, 52)) * 0.5
+    crack = (np.abs(fbm2(h, w, seed + 1, scale=10, octaves=1)) < 0.03) & (dist > 2)
+    rgb[crack & m] *= 0.6
+    rgb = rim(rgb, m * 255, (255, 206, 130), 1, top=0.9, sidek=0.5)
+    out_edge = m & ~cv2.erode(m.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    rgb[out_edge & ~edge(m * 255, 0, -1)] = rgb[out_edge & ~edge(m * 255, 0, -1)] * 0.6
+    return to_img(rgb, m * 255)
+
+
+def silhouette_spruce(h, seed, look, w_ratio=0.34):
+    """Backlit spruce: a near-silhouette with golden needle tips along its sunward edges."""
+    m = spruce(h, seed, w_ratio)
+    hh, ww = m.shape
+    rgb = np.zeros((hh, ww, 3), np.float32) + np.array((22, 30, 40), np.float32)
+    n = fbm2(hh, ww, seed, scale=2.2, octaves=1)
+    rgb[(n > 0.3) & m] = (34, 44, 52)
+    rgb = rim(rgb, m * 255, (246, 176, 100), 1, top=0.85, sidek=0.55)
+    rgb = rim(rgb, m * 255, (200, 120, 90), -1, top=0.0, sidek=0.35)
+    return to_img(rgb, m * 255)
